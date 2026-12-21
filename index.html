@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Absen Online - Selfie & GPS</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f1f5f9; padding: 16px; }
@@ -30,7 +31,6 @@
   <div class="card">
     <h1>Absen Online (Selfie & GPS)</h1>
     <p class="subtitle">Aktifkan izin Kamera dan Lokasi pada browser</p>
-
     <div class="clock" id="liveClock">Memuat waktu...</div>
 
     <div class="camera-box">
@@ -48,12 +48,10 @@
 
     <form id="absenForm">
       <label for="nama">Pilih Nama Karyawan</label>
-      <select id="nama" required>
-        <option value="">-- Memuat daftar karyawan... --</option>
-      </select>
+      <select id="nama" required><option value="">-- Memuat karyawan... --</option></select>
 
       <label for="divisi">Divisi (Otomatis)</label>
-      <input type="text" id="divisi" placeholder="Otomatis terisi saat nama dipilih" readonly required style="background:#f8fafc;">
+      <input type="text" id="divisi" readonly required style="background:#f8fafc;" placeholder="Otomatis terisi">
 
       <label for="jenis">Jenis Absen</label>
       <select id="jenis">
@@ -66,49 +64,39 @@
 
       <button type="submit" class="btn-submit" id="submitBtn">Kirim Absen</button>
     </form>
-
     <div id="statusMsg" class="status"></div>
   </div>
 
   <script>
-   const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbynq1rVqI_awImAX5qy6cCQ76PzQd88bqWC6_JVcl0ML-viOocvOs2uQIVWxA8fWjTj/exec";
+    const SUPABASE_URL = "https://kptoakrtgptlzkawhbjr.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_oXkykblGwMVQ1c6Rv2UUug_6b_PlnAF";
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    let fotoBase64 = "";
-    let userLat = null;
-    let userLng = null;
+    let fotoBlob = null;
+    let userLat = null, userLng = null;
 
     const namaSelect = document.getElementById("nama");
     const divisiInput = document.getElementById("divisi");
 
     async function loadKaryawan() {
-      try {
-        const res = await fetch(`${SCRIPT_URL}?action=karyawan`);
-        const list = await res.json();
-        if (list.length === 0) {
-          namaSelect.innerHTML = `<option value="">-- Belum ada karyawan terdaftar --</option>`;
-          return;
-        }
-        namaSelect.innerHTML = `<option value="">-- Pilih Nama Anda --</option>` +
-          list.map(k => `<option value="${k.nama}" data-divisi="${k.divisi}">${k.nama}</option>`).join("");
-      } catch (err) {
-        namaSelect.innerHTML = `<option value="">Gagal memuat daftar karyawan</option>`;
-      }
+      const { data, error } = await db.from("karyawan").select("*").eq("status", "Aktif").order("nama");
+      if (error) { namaSelect.innerHTML = `<option value="">Gagal memuat data</option>`; return; }
+      if (!data.length) { namaSelect.innerHTML = `<option value="">Belum ada karyawan aktif</option>`; return; }
+      namaSelect.innerHTML = `<option value="">-- Pilih Nama Anda --</option>` +
+        data.map(k => `<option value="${k.nama}" data-divisi="${k.divisi}">${k.nama}</option>`).join("");
     }
-
     namaSelect.addEventListener("change", () => {
       const opt = namaSelect.options[namaSelect.selectedIndex];
       divisiInput.value = opt ? (opt.getAttribute("data-divisi") || "") : "";
     });
     loadKaryawan();
 
-    function updateClock() {
+    setInterval(() => {
       document.getElementById("liveClock").textContent = new Date().toLocaleString("id-ID", {
         weekday: "long", day: "numeric", month: "long", year: "numeric",
         hour: "2-digit", minute: "2-digit", second: "2-digit"
       });
-    }
-    setInterval(updateClock, 1000);
-    updateClock();
+    }, 1000);
 
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
@@ -118,85 +106,68 @@
 
     navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
       .then(stream => { video.srcObject = stream; })
-      .catch(() => { alert("Izin kamera ditolak. Mohon izinkan akses kamera."); });
+      .catch(() => { alert("Mohon izinkan akses kamera."); });
 
     snapBtn.addEventListener("click", () => {
-      const width = 480;
-      const scale = width / video.videoWidth;
-      canvas.width = width;
-      canvas.height = video.videoHeight * scale;
+      const w = 480, scale = w / video.videoWidth;
+      canvas.width = w; canvas.height = video.videoHeight * scale;
       canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-
-      fotoBase64 = canvas.toDataURL("image/jpeg", 0.65);
-      preview.src = fotoBase64;
-      preview.style.display = "block";
-      video.style.display = "none";
-      snapBtn.style.display = "none";
-      retakeBtn.style.display = "block";
+      canvas.toBlob(blob => { fotoBlob = blob; }, "image/jpeg", 0.7);
+      preview.src = canvas.toDataURL("image/jpeg", 0.7);
+      preview.style.display = "block"; video.style.display = "none";
+      snapBtn.style.display = "none"; retakeBtn.style.display = "block";
     });
 
     retakeBtn.addEventListener("click", () => {
-      fotoBase64 = "";
-      preview.style.display = "none";
-      video.style.display = "block";
-      snapBtn.style.display = "block";
-      retakeBtn.style.display = "none";
+      fotoBlob = null;
+      preview.style.display = "none"; video.style.display = "block";
+      snapBtn.style.display = "block"; retakeBtn.style.display = "none";
     });
 
-    const gpsInfo = document.getElementById("gpsInfo");
     if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          userLat = pos.coords.latitude;
-          userLng = pos.coords.longitude;
-          gpsInfo.textContent = `GPS Terkunci: ${userLat.toFixed(6)}, ${userLng.toFixed(6)}`;
-        },
-        () => { gpsInfo.textContent = "Gagal mengambil lokasi. Pastikan GPS aktif."; },
-        { enableHighAccuracy: true }
-      );
+      navigator.geolocation.getCurrentPosition(pos => {
+        userLat = pos.coords.latitude; userLng = pos.coords.longitude;
+        document.getElementById("gpsInfo").textContent = `GPS Terkunci: ${userLat.toFixed(6)}, ${userLng.toFixed(6)}`;
+      }, () => {
+        document.getElementById("gpsInfo").textContent = "Gagal mengambil lokasi. Pastikan GPS aktif.";
+      }, { enableHighAccuracy: true });
     }
 
-    const form = document.getElementById("absenForm");
-    const submitBtn = document.getElementById("submitBtn");
-    const statusMsg = document.getElementById("statusMsg");
-
-    form.addEventListener("submit", async (e) => {
+    document.getElementById("absenForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!fotoBase64) return alert("Silakan ambil foto selfie terlebih dahulu!");
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Mengirim data & foto...";
-      statusMsg.style.display = "none";
-
-      const payload = {
-        action: "absen",
-        nama: namaSelect.value,
-        divisi: divisiInput.value,
-        jenis: document.getElementById("jenis").value,
-        keterangan: document.getElementById("keterangan").value.trim(),
-        lat: userLat,
-        lng: userLng,
-        foto: fotoBase64
-      };
+      if (!fotoBlob) return alert("Silakan ambil foto selfie terlebih dahulu!");
+      const btn = document.getElementById("submitBtn");
+      const msg = document.getElementById("statusMsg");
+      btn.disabled = true; btn.textContent = "Mengirim data..."; msg.style.display = "none";
 
       try {
-        await fetch(SCRIPT_URL, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        statusMsg.textContent = "Berhasil! Absen, foto & lokasi sudah tersimpan.";
-        statusMsg.className = "status success";
-        form.reset();
+        const fileName = `selfie_${Date.now()}_${namaSelect.value.replace(/\s+/g, "_")}.jpg`;
+        const { error: uploadErr } = await db.storage.from("lampiran").upload(fileName, fotoBlob);
+        if (uploadErr) throw uploadErr;
+
+        const { data: urlData } = db.storage.from("lampiran").getPublicUrl(fileName);
+        const mapsUrl = (userLat && userLng) ? `https://www.google.com/maps?q=${userLat},${userLng}` : "-";
+
+        const { error: insertErr } = await db.from("absen").insert([{
+          nama: namaSelect.value,
+          divisi: divisiInput.value,
+          jenis: document.getElementById("jenis").value,
+          keterangan: document.getElementById("keterangan").value.trim() || "-",
+          lokasi: mapsUrl,
+          foto_url: urlData.publicUrl
+        }]);
+        if (insertErr) throw insertErr;
+
+        msg.textContent = "Berhasil! Absen & foto tersimpan di Supabase.";
+        msg.className = "status success";
+        document.getElementById("absenForm").reset();
         divisiInput.value = "";
         retakeBtn.click();
       } catch (err) {
-        statusMsg.textContent = "Gagal mengirim. Cek koneksi internet Anda.";
-        statusMsg.className = "status error";
+        msg.textContent = "Gagal mengirim: " + err.message;
+        msg.className = "status error";
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Kirim Absen";
+        btn.disabled = false; btn.textContent = "Kirim Absen";
       }
     });
   </script>
