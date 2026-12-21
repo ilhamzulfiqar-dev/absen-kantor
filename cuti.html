@@ -3,15 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pengajuan Cuti & Izin</title>
+  <title>Pengajuan Cuti & Izin - Absen Karyawan BPR Xen</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #f1f5f9; color: #0f172a; padding: 16px; }
     .container { max-width: 540px; margin: 20px auto; background: #fff; padding: 24px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); }
+    .brand { text-align: center; margin-bottom: 12px; }
+    .brand img { max-height: 50px; width: auto; display: inline-block; margin-bottom: 6px; }
     h1 { margin: 0 0 4px; font-size: 20px; }
-    .subtitle { margin: 0 0 12px; font-size: 13px; color: #64748b; }
-    .back-link { display: inline-block; font-size: 13px; font-weight: 600; color: #2563eb; text-decoration: none; margin-bottom: 14px; }
+    .subtitle { margin: 0; font-size: 13px; color: #64748b; }
+    .back-link { display: inline-block; font-size: 13px; font-weight: 600; color: #2563eb; text-decoration: none; margin: 10px 0 14px; }
     .quota-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-bottom: 14px; display: none; }
     .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
     .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; background: #e2e8f0; color: #334155; }
@@ -33,8 +35,12 @@
 </head>
 <body>
   <div class="container">
-    <h1>Pengajuan Cuti & Izin</h1>
-    <p class="subtitle">Sesuai aturan cuti & izin pemerintah (UU Ketenagakerjaan)</p>
+    <div class="brand">
+      <img src="BPR%20XEN.jpg" alt="Logo BPR XEN">
+      <h1>Absen Karyawan BPR Xen</h1>
+      <p class="subtitle">Pengajuan Cuti, Sakit & Izin (UU Ketenagakerjaan)</p>
+    </div>
+
     <a href="index.html" class="back-link">← Kembali ke Halaman Absen</a>
 
     <div class="quota-box" id="quotaBox"></div>
@@ -108,14 +114,10 @@
       const thn = new Date().getFullYear();
       const { data } = await db.from("pengajuan")
         .select("mulai, selesai, jenis, status")
-        .eq("nama", nama)
-        .eq("jenis", "Cuti Tahunan")
-        .eq("status", "Disetujui");
+        .eq("nama", nama).eq("jenis", "Cuti Tahunan").eq("status", "Disetujui");
 
       let terpakai = 0;
-      (data || []).forEach(p => {
-        if (new Date(p.mulai).getFullYear() === thn) terpakai += hitungHari(p.mulai, p.selesai);
-      });
+      (data || []).forEach(p => { if (new Date(p.mulai).getFullYear() === thn) terpakai += hitungHari(p.mulai, p.selesai); });
       const sisa = Math.max(0, KUOTA_TAHUNAN - terpakai);
       quotaBox.style.display = "block";
       quotaBox.textContent = `Sisa Cuti Tahunan (${thn}) untuk ${nama}: ${sisa} hari (Terpakai ${terpakai} dari ${KUOTA_TAHUNAN} hari)`;

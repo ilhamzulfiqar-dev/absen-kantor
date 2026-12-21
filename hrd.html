@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard HRD - Analitik & Sisa Cuti</title>
+  <title>Dashboard HRD - Absen Karyawan BPR Xen</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -11,11 +11,15 @@
     .container { max-width: 1120px; margin: auto; }
     .login-wrap { min-height: 85vh; display: flex; align-items: center; justify-content: center; }
     .login-card { background: #fff; padding: 32px 28px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); max-width: 400px; width: 100%; }
+    .login-logo { text-align: center; margin-bottom: 10px; }
+    .login-logo img { max-height: 52px; width: auto; }
     .login-card label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin: 12px 0 4px; }
     .login-card input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
     .btn-login { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #0f172a; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 18px; }
     .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-    h1 { margin: 0; font-size: 22px; }
+    .header-brand { display: flex; align-items: center; gap: 14px; }
+    .header-brand img { max-height: 44px; width: auto; background: #fff; padding: 4px 8px; border-radius: 8px; box-shadow: 0 1px 4px rgba(15,23,42,0.06); }
+    h1 { margin: 0; font-size: 20px; }
     .subtitle { margin: 4px 0 0; font-size: 13px; color: #64748b; }
     .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
     .tab-btn { padding: 10px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; background: #e2e8f0; color: #334155; }
@@ -57,11 +61,14 @@
 
   <div id="loginView" class="login-wrap">
     <div class="login-card">
+      <div class="login-logo">
+        <img src="BPR%20XEN.jpg" alt="Logo BPR XEN">
+      </div>
       <h2 style="margin:0 0 6px; text-align:center;">Dashboard HRD</h2>
-      <p class="subtitle" style="text-align:center;">Masuk dengan Email & Password Admin HRD</p>
+      <p class="subtitle" style="text-align:center;">Absen Karyawan BPR Xen</p>
       <form id="loginForm">
         <label for="loginEmail">Email</label>
-        <input type="email" id="loginEmail" placeholder="hrd@kantor.com" required>
+        <input type="email" id="loginEmail" placeholder="hrd@bprxen.co" required>
         <label for="loginPassword">Password</label>
         <input type="password" id="loginPassword" placeholder="••••••••" required>
         <button type="submit" class="btn-login" id="loginBtn">Masuk</button>
@@ -72,9 +79,12 @@
 
   <div id="dashboardView" class="container hidden">
     <div class="header">
-      <div>
-        <h1>Dashboard HRD</h1>
-        <p class="subtitle" id="userInfo">Memuat akun...</p>
+      <div class="header-brand">
+        <img src="BPR%20XEN.jpg" alt="Logo BPR XEN">
+        <div>
+          <h1>Absen Karyawan BPR Xen — Dashboard HRD</h1>
+          <p class="subtitle" id="userInfo">Memuat akun...</p>
+        </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn-refresh" onclick="refreshAll()">Muat Ulang Data</button>
@@ -90,7 +100,6 @@
       <button class="tab-btn" id="tabCutiBtn" onclick="switchTab('cuti')">Approval Cuti / Izin</button>
     </div>
 
-    <!-- TAB ANALITIK & SISA CUTI -->
     <div id="sectionAnalitik">
       <div class="card filters">
         <label style="font-size:13px; font-weight:600; color:#334155;">Periode Analitik:</label>
@@ -144,7 +153,6 @@
       </div>
     </div>
 
-    <!-- TAB REKAP ABSEN -->
     <div id="sectionRekap" class="hidden">
       <div class="card">
         <div class="filters">
@@ -176,7 +184,6 @@
       </div>
     </div>
 
-    <!-- TAB KELOLA KARYAWAN -->
     <div id="sectionKaryawan" class="hidden">
       <div class="card">
         <form id="addKaryawanForm" class="form-row">
@@ -193,7 +200,6 @@
       </div>
     </div>
 
-    <!-- TAB APPROVAL CUTI -->
     <div id="sectionCuti" class="hidden">
       <div class="table-wrap">
         <table>
@@ -220,20 +226,15 @@
 
     function dalamPeriode(dateStr, periode) {
       if (periode === "semua") return true;
-      const d = new Date(dateStr);
-      const now = new Date();
-      if (periode === "hari") {
-        return d.toDateString() === now.toDateString();
-      } else if (periode === "minggu") {
+      const d = new Date(dateStr), now = new Date();
+      if (periode === "hari") return d.toDateString() === now.toDateString();
+      if (periode === "minggu") {
         const tujuhHariLalu = new Date(now);
-        tujuhHariLalu.setDate(now.getDate() - 6);
-        tujuhHariLalu.setHours(0,0,0,0);
+        tujuhHariLalu.setDate(now.getDate() - 6); tujuhHariLalu.setHours(0,0,0,0);
         return d >= tujuhHariLalu;
-      } else if (periode === "bulan") {
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      } else if (periode === "tahun") {
-        return d.getFullYear() === now.getFullYear();
       }
+      if (periode === "bulan") return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      if (periode === "tahun") return d.getFullYear() === now.getFullYear();
       return true;
     }
 
@@ -247,11 +248,9 @@
       });
       if (error) {
         errBox.textContent = "Login gagal: " + error.message;
-        errBox.classList.remove("hidden");
-        btn.disabled = false; btn.textContent = "Masuk"; return;
+        errBox.classList.remove("hidden"); btn.disabled = false; btn.textContent = "Masuk"; return;
       }
-      btn.disabled = false; btn.textContent = "Masuk";
-      cekAkses();
+      btn.disabled = false; btn.textContent = "Masuk"; cekAkses();
     });
 
     async function logout() { await db.auth.signOut(); location.reload(); }
@@ -260,8 +259,7 @@
       const { data: { session } } = await db.auth.getSession();
       if (!session) {
         document.getElementById("loginView").classList.remove("hidden");
-        document.getElementById("dashboardView").classList.add("hidden");
-        return;
+        document.getElementById("dashboardView").classList.add("hidden"); return;
       }
       const email = session.user.email;
       const { data: admin } = await db.from("admin_hrd").select("email").eq("email", email).maybeSingle();
@@ -292,20 +290,13 @@
         db.from("karyawan").select("*").order("nama"),
         db.from("pengajuan").select("*").order("created_at", { ascending: false })
       ]);
-      allAbsen = absRes.data || [];
-      allKaryawan = karRes.data || [];
-      allPengajuan = penRes.data || [];
-      isiPilihanTahun();
-      applyFilters();
-      renderKaryawan();
-      renderCuti();
-      renderAnalitik();
+      allAbsen = absRes.data || []; allKaryawan = karRes.data || []; allPengajuan = penRes.data || [];
+      isiPilihanTahun(); applyFilters(); renderKaryawan(); renderCuti(); renderAnalitik();
     }
 
     function renderAnalitik() {
       const periode = document.getElementById("periodeAnalitik").value;
       const thnSekarang = new Date().getFullYear();
-
       const stats = {};
       allKaryawan.forEach(k => {
         stats[k.nama] = { divisi: k.divisi, status: k.status, hadir: 0, cutiTahunIni: 0, cutiPeriode: 0, sakitKali: 0, sakitHari: 0, izinKali: 0, izinHari: 0 };
@@ -323,35 +314,19 @@
       allPengajuan.filter(p => p.status === "Disetujui").forEach(p => {
         if (!stats[p.nama]) return;
         const durasi = hitungHari(p.mulai, p.selesai);
-        if (p.jenis === "Cuti Tahunan" && new Date(p.mulai).getFullYear() === thnSekarang) {
-          stats[p.nama].cutiTahunIni += durasi;
-        }
+        if (p.jenis === "Cuti Tahunan" && new Date(p.mulai).getFullYear() === thnSekarang) stats[p.nama].cutiTahunIni += durasi;
         if (dalamPeriode(p.mulai, periode)) {
-          if (p.jenis === "Cuti Tahunan") {
-            stats[p.nama].cutiPeriode += durasi;
-            totalCutiPeriode += durasi;
-          } else if (p.jenis.toLowerCase().includes("sakit")) {
-            stats[p.nama].sakitKali++;
-            stats[p.nama].sakitHari += durasi;
-          } else {
-            stats[p.nama].izinKali++;
-            stats[p.nama].izinHari += durasi;
-          }
+          if (p.jenis === "Cuti Tahunan") { stats[p.nama].cutiPeriode += durasi; totalCutiPeriode += durasi; }
+          else if (p.jenis.toLowerCase().includes("sakit")) { stats[p.nama].sakitKali++; stats[p.nama].sakitHari += durasi; }
+          else { stats[p.nama].izinKali++; stats[p.nama].izinHari += durasi; }
         }
       });
 
-      // Top Sakit & Top Izin
-      let topSakit = { nama: "-", kali: 0, hari: 0 };
-      let topIzin = { nama: "-", kali: 0, hari: 0 };
+      let topSakit = { nama: "-", kali: 0, hari: 0 }, topIzin = { nama: "-", kali: 0, hari: 0 };
       const tidakMasuk = [];
-
       Object.entries(stats).forEach(([nama, s]) => {
-        if (s.sakitHari > topSakit.hari || (s.sakitHari === topSakit.hari && s.sakitKali > topSakit.kali)) {
-          topSakit = { nama, kali: s.sakitKali, hari: s.sakitHari };
-        }
-        if (s.izinHari > topIzin.hari || (s.izinHari === topIzin.hari && s.izinKali > topIzin.kali)) {
-          topIzin = { nama, kali: s.izinKali, hari: s.izinHari };
-        }
+        if (s.sakitHari > topSakit.hari || (s.sakitHari === topSakit.hari && s.sakitKali > topSakit.kali)) topSakit = { nama, kali: s.sakitKali, hari: s.sakitHari };
+        if (s.izinHari > topIzin.hari || (s.izinHari === topIzin.hari && s.izinKali > topIzin.kali)) topIzin = { nama, kali: s.izinKali, hari: s.izinHari };
         if (s.status === "Aktif" && !hadirHariIni.has(nama)) tidakMasuk.push(nama);
       });
 
@@ -366,25 +341,19 @@
       const tb = document.getElementById("analitikBody");
       const entries = Object.entries(stats);
       if (!entries.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">Belum ada data karyawan.</td></tr>`; return; }
-
       tb.innerHTML = entries.map(([nama, s]) => {
         const sisa = Math.max(0, KUOTA_TAHUNAN - s.cutiTahunIni);
         const badgeSisa = sisa <= 2 ? "badge-no" : (sisa <= 5 ? "badge-warn" : "badge-ok");
         return `<tr>
-          <td><strong>${nama}</strong></td>
-          <td>${s.divisi}</td>
-          <td>${s.hadir} kali</td>
-          <td>${s.cutiPeriode} hari</td>
+          <td><strong>${nama}</strong></td><td>${s.divisi}</td><td>${s.hadir} kali</td><td>${s.cutiPeriode} hari</td>
           <td><span class="badge ${badgeSisa}">${sisa} / ${KUOTA_TAHUNAN} hari</span></td>
-          <td>${s.sakitKali} kali (${s.sakitHari} hr)</td>
-          <td>${s.izinKali} kali (${s.izinHari} hr)</td>
+          <td>${s.sakitKali} kali (${s.sakitHari} hr)</td><td>${s.izinKali} kali (${s.izinHari} hr)</td>
         </tr>`;
       }).join("");
     }
 
     function isiPilihanTahun() {
-      const select = document.getElementById("tahunFilter");
-      const cur = select.value;
+      const select = document.getElementById("tahunFilter"), cur = select.value;
       const tahunSet = new Set([String(new Date().getFullYear())]);
       allAbsen.forEach(i => { const d = new Date(i.created_at); if (!isNaN(d)) tahunSet.add(String(d.getFullYear())); });
       const sorted = Array.from(tahunSet).sort((a, b) => b - a);
@@ -397,7 +366,6 @@
       const j = document.getElementById("jenisFilter").value;
       const bln = document.getElementById("bulanFilter").value;
       const thn = document.getElementById("tahunFilter").value;
-
       filteredAbsen = allAbsen.filter(i => {
         const d = new Date(i.created_at);
         return (!q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q)) &&
@@ -453,13 +421,11 @@
     document.getElementById("addKaryawanForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       await db.from("karyawan").insert([{ nama: document.getElementById("newNama").value.trim(), divisi: document.getElementById("newDivisi").value.trim(), status: "Aktif" }]);
-      document.getElementById("addKaryawanForm").reset();
-      refreshAll();
+      document.getElementById("addKaryawanForm").reset(); refreshAll();
     });
 
     async function toggleKaryawan(id, status) {
-      await db.from("karyawan").update({ status }).eq("id", id);
-      refreshAll();
+      await db.from("karyawan").update({ status }).eq("id", id); refreshAll();
     }
 
     function renderCuti() {
