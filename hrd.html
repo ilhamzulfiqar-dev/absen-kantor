@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard HRD - Login Google</title>
+  <title>Dashboard HRD - Login</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -11,9 +11,11 @@
     .container { max-width: 1100px; margin: auto; }
     /* Layar Login */
     .login-wrap { min-height: 85vh; display: flex; align-items: center; justify-content: center; }
-    .login-card { background: #fff; padding: 32px 28px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); text-align: center; max-width: 400px; width: 100%; }
-    .btn-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 16px; }
-    .btn-google:hover { background: #f8fafc; }
+    .login-card { background: #fff; padding: 32px 28px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); max-width: 400px; width: 100%; }
+    .login-card label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin: 12px 0 4px; }
+    .login-card input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    .btn-login { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #0f172a; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 18px; }
+    .btn-login:disabled { background: #94a3b8; }
     /* Dashboard */
     .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
     h1 { margin: 0; font-size: 22px; }
@@ -29,7 +31,7 @@
     .btn-success { background: #16a34a; color: #fff; padding: 6px 10px; font-size: 12px; }
     .card { background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); margin-bottom: 16px; }
     .filters, .form-row { display: flex; flex-wrap: wrap; gap: 10px; }
-    input, select { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 160px; }
+    .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 160px; }
     .table-wrap { background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
     th, td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; }
@@ -42,24 +44,28 @@
     a.link-btn { color: #2563eb; text-decoration: none; font-weight: 600; }
     .empty { text-align: center; padding: 30px; color: #64748b; }
     .hidden { display: none !important; }
-    .err-box { margin-top: 12px; padding: 10px; border-radius: 8px; background: #fee2e2; color: #991b1b; font-size: 13px; }
+    .err-box { margin-top: 12px; padding: 10px; border-radius: 8px; background: #fee2e2; color: #991b1b; font-size: 13px; text-align: center; }
   </style>
 </head>
 <body>
 
-  <!-- LAYAR LOGIN -->
+  <!-- LAYAR LOGIN EMAIL & PASSWORD -->
   <div id="loginView" class="login-wrap">
     <div class="login-card">
-      <h2 style="margin:0 0 6px;">Dashboard HRD</h2>
-      <p class="subtitle">Masuk dengan akun Google yang terdaftar sebagai HRD / Manager untuk mengakses data.</p>
-      <button class="btn-google" onclick="loginGoogle()">
-        <span>Masuk dengan Google</span>
-      </button>
+      <h2 style="margin:0 0 6px; text-align:center;">Dashboard HRD</h2>
+      <p class="subtitle" style="text-align:center;">Masuk dengan Email & Password Admin HRD</p>
+      <form id="loginForm">
+        <label for="loginEmail">Email</label>
+        <input type="email" id="loginEmail" placeholder="hrd@kantor.com" required>
+        <label for="loginPassword">Password</label>
+        <input type="password" id="loginPassword" placeholder="••••••••" required>
+        <button type="submit" class="btn-login" id="loginBtn">Masuk</button>
+      </form>
       <div id="loginErr" class="err-box hidden"></div>
     </div>
   </div>
 
-  <!-- LAYAR DASHBOARD (Hanya tampil jika lolos verifikasi) -->
+  <!-- LAYAR DASHBOARD -->
   <div id="dashboardView" class="container hidden">
     <div class="header">
       <div>
@@ -129,12 +135,31 @@
 
     let allAbsen = [], filteredAbsen = [];
 
-    async function loginGoogle() {
-      await db.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: "https://ilhamzulfiqar-dev.github.io/absen-kantor/hrd.html" }
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("loginBtn");
+      const errBox = document.getElementById("loginErr");
+      btn.disabled = true;
+      btn.textContent = "Memeriksa...";
+      errBox.classList.add("hidden");
+
+      const { error } = await db.auth.signInWithPassword({
+        email: document.getElementById("loginEmail").value.trim(),
+        password: document.getElementById("loginPassword").value
       });
-    }
+
+      if (error) {
+        errBox.textContent = "Login gagal: " + error.message;
+        errBox.classList.remove("hidden");
+        btn.disabled = false;
+        btn.textContent = "Masuk";
+        return;
+      }
+
+      btn.disabled = false;
+      btn.textContent = "Masuk";
+      cekAkses();
+    });
 
     async function logout() {
       await db.auth.signOut();
@@ -155,7 +180,7 @@
       if (!admin) {
         await db.auth.signOut();
         const errBox = document.getElementById("loginErr");
-        errBox.textContent = `Akses ditolak: email (${email}) belum terdaftar sebagai HRD/Admin di Supabase.`;
+        errBox.textContent = `Akses ditolak: email (${email}) belum terdaftar di tabel admin_hrd.`;
         errBox.classList.remove("hidden");
         return;
       }
