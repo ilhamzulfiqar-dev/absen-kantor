@@ -1,1 +1,209 @@
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwUTRoxNf6UnNGbf_H0lYQvz54b3XVXI79--Gu6zU974d4uYBLsP7UKcofG-9p-TWGd/exec";
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Absen Online - Selfie & GPS</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f1f5f9; padding: 16px; }
+    .card { width: 100%; max-width: 440px; background: #fff; padding: 24px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); }
+    h1 { margin: 0 0 4px; font-size: 20px; color: #0f172a; }
+    .subtitle { margin: 0 0 14px; font-size: 13px; color: #64748b; }
+    .clock { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; text-align: center; font-weight: 600; font-size: 14px; margin-bottom: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+    input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; margin-bottom: 12px; }
+    .camera-box { position: relative; background: #0f172a; border-radius: 10px; overflow: hidden; margin-bottom: 10px; text-align: center; }
+    video, img { width: 100%; display: block; max-height: 260px; object-fit: cover; }
+    .btn-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    button { width: 100%; padding: 11px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .btn-cam { background: #0284c7; color: #fff; }
+    .btn-submit { background: #16a34a; color: #fff; }
+    .btn-submit:disabled { background: #94a3b8; }
+    .info-gps { font-size: 12px; color: #475569; margin-bottom: 12px; background: #f8fafc; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0; }
+    .status { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 13px; display: none; text-align: center; }
+    .status.success { display: block; background: #dcfce7; color: #166534; }
+    .status.error { display: block; background: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Absen Online (Selfie & GPS)</h1>
+    <p class="subtitle">Aktifkan izin Kamera dan Lokasi pada browser</p>
+
+    <div class="clock" id="liveClock">Memuat waktu...</div>
+
+    <div class="camera-box">
+      <video id="video" autoplay playsinline></video>
+      <img id="preview" style="display:none;" alt="Hasil Selfie">
+      <canvas id="canvas" style="display:none;"></canvas>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="btn-cam" id="snapBtn">Ambil Foto</button>
+      <button type="button" class="btn-cam" id="retakeBtn" style="display:none; background:#64748b;">Foto Ulang</button>
+    </div>
+
+    <div class="info-gps" id="gpsInfo">Mencari lokasi GPS...</div>
+
+    <form id="absenForm">
+      <label for="nama">Pilih Nama Karyawan</label>
+      <select id="nama" required>
+        <option value="">-- Memuat daftar karyawan... --</option>
+      </select>
+
+      <label for="divisi">Divisi (Otomatis)</label>
+      <input type="text" id="divisi" placeholder="Otomatis terisi saat nama dipilih" readonly required style="background:#f8fafc;">
+
+      <label for="jenis">Jenis Absen</label>
+      <select id="jenis">
+        <option value="Absen Masuk">Absen Masuk</option>
+        <option value="Absen Pulang">Absen Pulang</option>
+      </select>
+
+      <label for="keterangan">Keterangan (Opsional)</label>
+      <textarea id="keterangan" rows="2" placeholder="Catatan tambahan..."></textarea>
+
+      <button type="submit" class="btn-submit" id="submitBtn">Kirim Absen</button>
+    </form>
+
+    <div id="statusMsg" class="status"></div>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwUTRoxNf6UnNGbf_H0lYQvz54b3XVXI79--Gu6zU974d4uYBLsP7UKcofG-9p-TWGd/exec";
+
+    let fotoBase64 = "";
+    let userLat = null;
+    let userLng = null;
+
+    // 1. Load Daftar Karyawan dari Google Sheets
+    const namaSelect = document.getElementById("nama");
+    const divisiInput = document.getElementById("divisi");
+
+    async function loadKaryawan() {
+      try {
+        const res = await fetch(`${SCRIPT_URL}?action=karyawan`);
+        const list = await res.json();
+        if (list.length === 0) {
+          namaSelect.innerHTML = `<option value="">-- Belum ada karyawan terdaftar --</option>`;
+          return;
+        }
+        namaSelect.innerHTML = `<option value="">-- Pilih Nama Anda --</option>` +
+          list.map(k => `<option value="${k.nama}" data-divisi="${k.divisi}">${k.nama}</option>`).join("");
+      } catch (err) {
+        namaSelect.innerHTML = `<option value="">Gagal memuat daftar karyawan</option>`;
+      }
+    }
+
+    namaSelect.addEventListener("change", () => {
+      const opt = namaSelect.options[namaSelect.selectedIndex];
+      divisiInput.value = opt ? (opt.getAttribute("data-divisi") || "") : "";
+    });
+    loadKaryawan();
+
+    // 2. Jam Live
+    function updateClock() {
+      document.getElementById("liveClock").textContent = new Date().toLocaleString("id-ID", {
+        weekday: "long", day: "numeric", month: "long", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit"
+      });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // 3. Kamera Selfie
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const preview = document.getElementById("preview");
+    const snapBtn = document.getElementById("snapBtn");
+    const retakeBtn = document.getElementById("retakeBtn");
+
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
+      .then(stream => { video.srcObject = stream; })
+      .catch(() => { alert("Izin kamera ditolak. Mohon izinkan akses kamera."); });
+
+    snapBtn.addEventListener("click", () => {
+      const width = 480;
+      const scale = width / video.videoWidth;
+      canvas.width = width;
+      canvas.height = video.videoHeight * scale;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      fotoBase64 = canvas.toDataURL("image/jpeg", 0.65);
+      preview.src = fotoBase64;
+      preview.style.display = "block";
+      video.style.display = "none";
+      snapBtn.style.display = "none";
+      retakeBtn.style.display = "block";
+    });
+
+    retakeBtn.addEventListener("click", () => {
+      fotoBase64 = "";
+      preview.style.display = "none";
+      video.style.display = "block";
+      snapBtn.style.display = "block";
+      retakeBtn.style.display = "none";
+    });
+
+    // 4. Lokasi GPS
+    const gpsInfo = document.getElementById("gpsInfo");
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          userLat = pos.coords.latitude;
+          userLng = pos.coords.longitude;
+          gpsInfo.textContent = `GPS Terkunci: ${userLat.toFixed(6)}, ${userLng.toFixed(6)}`;
+        },
+        () => { gpsInfo.textContent = "Gagal mengambil lokasi. Pastikan GPS aktif."; },
+        { enableHighAccuracy: true }
+      );
+    }
+
+    // 5. Kirim Absen
+    const form = document.getElementById("absenForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusMsg = document.getElementById("statusMsg");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!fotoBase64) return alert("Silakan ambil foto selfie terlebih dahulu!");
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Mengirim data & foto...";
+      statusMsg.style.display = "none";
+
+      const payload = {
+        action: "absen",
+        nama: namaSelect.value,
+        divisi: divisiInput.value,
+        jenis: document.getElementById("jenis").value,
+        keterangan: document.getElementById("keterangan").value.trim(),
+        lat: userLat,
+        lng: userLng,
+        foto: fotoBase64
+      };
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        statusMsg.textContent = "Berhasil! Absen, foto & lokasi sudah tersimpan.";
+        statusMsg.className = "status success";
+        form.reset();
+        divisiInput.value = "";
+        retakeBtn.click();
+      } catch (err) {
+        statusMsg.textContent = "Gagal mengirim. Cek koneksi internet Anda.";
+        statusMsg.className = "status error";
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Kirim Absen";
+      }
+    });
+  </script>
+</body>
+</html>
