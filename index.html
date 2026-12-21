@@ -24,7 +24,6 @@
     .status { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 13px; display: none; text-align: center; }
     .status.error { display: block; background: #fee2e2; color: #991b1b; }
 
-    /* POPUP KONFIRMASI */
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
       display: none; align-items: center; justify-content: center;
@@ -37,10 +36,7 @@
       box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
       animation: popIn 0.22s ease-out;
     }
-    @keyframes popIn {
-      from { transform: scale(0.92); opacity: 0; }
-      to { transform: scale(1); opacity: 1; }
-    }
+    @keyframes popIn { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     .check-circle {
       width: 58px; height: 58px; border-radius: 50%;
       background: #dcfce7; color: #16a34a;
@@ -72,7 +68,7 @@
     <div class="brand">
       <img src="logo.jpg" alt="Logo BPR XEN">
       <h1>Absen Karyawan BPR Xen</h1>
-      <p class="subtitle">Minimal absen masuk pukul 07:00 WIB • Target 8 Jam Kerja</p>
+      <p class="subtitle">Minimal absen masuk pukul 07:00 WIB</p>
     </div>
 
     <div class="clock" id="liveClock">Memuat waktu WIB...</div>
@@ -105,7 +101,6 @@
     <div id="statusMsg" class="status"></div>
   </div>
 
-  <!-- MODAL POPUP KONFIRMASI -->
   <div class="modal-overlay" id="successModal">
     <div class="modal-box">
       <div class="check-circle" id="mIcon">✓</div>
@@ -134,9 +129,18 @@
     const namaSelect = document.getElementById("nama");
     const divisiInput = document.getElementById("divisi");
 
-    // Helper waktu WIB akurat
+    // Pastikan timestamp dari Supabase tidak ditambah +7 dua kali
+    function parseDbDate(val) {
+      if (!val) return new Date();
+      if (val instanceof Date) return val;
+      const s = String(val).replace(" ", "T");
+      if (s.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(s)) return new Date(s);
+      // Tanpa penanda TZ: anggap sudah lokal WIB (jangan ditambah +7)
+      return new Date(s + "+07:00");
+    }
+
     function formatWIB(dateObj) {
-      return new Date(dateObj).toLocaleString("id-ID", {
+      return parseDbDate(dateObj).toLocaleString("id-ID", {
         timeZone: TZ,
         weekday: "long", day: "numeric", month: "long", year: "numeric",
         hour: "2-digit", minute: "2-digit", second: "2-digit"
@@ -144,19 +148,17 @@
     }
 
     function getTanggalWIB(dateObj) {
-      return new Date(dateObj).toLocaleDateString("en-CA", { timeZone: TZ }); // YYYY-MM-DD
+      return parseDbDate(dateObj).toLocaleDateString("en-CA", { timeZone: TZ }); // YYYY-MM-DD
     }
 
     function getJamWIB(dateObj) {
-      const h = new Date(dateObj).toLocaleString("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false });
+      const h = parseDbDate(dateObj).toLocaleString("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false });
       return parseInt(h, 10);
     }
 
     function formatDurasi(menit) {
       const absM = Math.max(0, Math.round(menit));
-      const j = Math.floor(absM / 60);
-      const m = absM % 60;
-      return `${j} jam ${m} menit`;
+      return `${Math.floor(absM / 60)} jam ${absM % 60} menit`;
     }
 
     async function loadKaryawan() {
@@ -173,11 +175,8 @@
     });
     loadKaryawan();
 
-    function updateClock() {
-      document.getElementById("liveClock").textContent = formatWIB(new Date());
-    }
-    setInterval(updateClock, 1000);
-    updateClock();
+    function updateClock() { document.getElementById("liveClock").textContent = formatWIB(new Date()); }
+    setInterval(updateClock, 1000); updateClock();
 
     const gpsInfo = document.getElementById("gpsInfo");
     if (navigator.geolocation) {
@@ -189,13 +188,9 @@
         () => { gpsInfo.textContent = "Gagal mengambil lokasi. Pastikan GPS aktif dan diizinkan."; },
         { enableHighAccuracy: true }
       );
-    } else {
-      gpsInfo.textContent = "Browser tidak mendukung GPS.";
-    }
+    } else { gpsInfo.textContent = "Browser tidak mendukung GPS."; }
 
-    function tutupModal() {
-      document.getElementById("successModal").classList.remove("show");
-    }
+    function tutupModal() { document.getElementById("successModal").classList.remove("show"); }
 
     document.getElementById("absenForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -209,38 +204,40 @@
       const jenisVal = document.getElementById("jenis").value;
       let ketVal = document.getElementById("keterangan").value.trim();
 
-      // Aturan 1: Absen Masuk tidak boleh kurang dari jam 07:00 WIB
       if (jenisVal === "Absen Masuk" && getJamWIB(now) < 7) {
         msg.textContent = "Absen Masuk belum dibuka. Minimal pukul 07:00 WIB.";
-        msg.className = "status error";
-        return;
+        msg.className = "status error"; return;
       }
 
-      btn.disabled = true;
-      btn.textContent = "Mengirim data...";
+      btn.disabled = true; btn.textContent = "Mengirim data...";
 
-      let alertText = "";
-      let alertType = "";
-      let durasiText = "";
+      let alertText = "", alertType = "", durasiText = "";
+      let isOverwrite = false;
 
       try {
-        // Aturan 2: Jika Absen Pulang, hitung selisih dari Absen Masuk hari ini (Target 9 jam = 8 jam kerja + 1 jam istirahat)
+        const tglHariIni = getTanggalWIB(now);
+
+        // Ambil riwayat absen terbaru karyawan ini (untuk cek timpa & hitung durasi)
+        const { data: recentRows } = await db
+          .from("absen")
+          .select("id, jenis, created_at")
+          .eq("nama", namaVal)
+          .order("created_at", { ascending: false })
+          .limit(20);
+
+        const existingSameJenisToday = (recentRows || []).find(
+          r => r.jenis === jenisVal && getTanggalWIB(r.created_at) === tglHariIni
+        );
+
+        // Jika Absen Pulang, hitung selisih dari Absen Masuk hari ini
         if (jenisVal === "Absen Pulang") {
-          const tglHariIni = getTanggalWIB(now);
-          const { data: masukList } = await db
-            .from("absen")
-            .select("created_at")
-            .eq("nama", namaVal)
-            .eq("jenis", "Absen Masuk")
-            .order("created_at", { ascending: false })
-            .limit(10);
-
-          const masukHariIni = (masukList || []).find(r => getTanggalWIB(r.created_at) === tglHariIni);
-
+          const masukHariIni = (recentRows || []).find(
+            r => r.jenis === "Absen Masuk" && getTanggalWIB(r.created_at) === tglHariIni
+          );
           if (masukHariIni) {
-            const totalMenitDiKantor = (now - new Date(masukHariIni.created_at)) / 60000;
-            const menitKerja = totalMenitDiKantor - 60; // dikurangi 1 jam istirahat
-            const targetMenitKerja = 8 * 60; // 8 jam kerja (total 9 jam di kantor)
+            const totalMenitDiKantor = (now - parseDbDate(masukHariIni.created_at)) / 60000;
+            const menitKerja = totalMenitDiKantor - 60; // potong 1 jam istirahat
+            const targetMenitKerja = 8 * 60; // 8 jam kerja (9 jam di kantor)
             durasiText = formatDurasi(menitKerja) + " (dipotong 1 jam istirahat)";
 
             if (menitKerja < targetMenitKerja) {
@@ -260,30 +257,41 @@
         }
 
         const mapsUrl = (userLat && userLng) ? `https://www.google.com/maps?q=${userLat},${userLng}` : "-";
-        const { error: insertErr } = await db.from("absen").insert([{
+        const payload = {
           nama: namaVal, divisi: divisiVal, jenis: jenisVal,
-          keterangan: ketVal || "-", lokasi: mapsUrl, foto_url: "-"
-        }]);
-        if (insertErr) throw insertErr;
+          keterangan: ketVal || "-", lokasi: mapsUrl, foto_url: "-",
+          created_at: now.toISOString()
+        };
+
+        if (existingSameJenisToday) {
+          // Timpa data absen lama di hari yang sama
+          const { error: updErr } = await db.from("absen").update(payload).eq("id", existingSameJenisToday.id);
+          if (updErr) throw updErr;
+          isOverwrite = true;
+        } else {
+          const { error: insErr } = await db.from("absen").insert([payload]);
+          if (insErr) throw insErr;
+        }
 
         const waktuSekarang = formatWIB(now);
         const mIcon = document.getElementById("mIcon");
         const mAlert = document.getElementById("mAlert");
         const mDurasiRow = document.getElementById("mDurasiRow");
 
-        document.getElementById("modalTitle").textContent = `${jenisVal} Berhasil!`;
-        document.getElementById("modalDesc").textContent = `Anda sudah ${jenisVal.toLowerCase()} pada ${waktuSekarang}. Data sudah masuk ke sistem.`;
+        document.getElementById("modalTitle").textContent = isOverwrite
+          ? `${jenisVal} Diperbarui!`
+          : `${jenisVal} Berhasil!`;
+        document.getElementById("modalDesc").textContent = isOverwrite
+          ? `Data ${jenisVal.toLowerCase()} Anda sebelumnya hari ini telah diperbarui dengan waktu terbaru (${waktuSekarang}).`
+          : `Anda sudah ${jenisVal.toLowerCase()} pada ${waktuSekarang}. Data sudah masuk ke sistem.`;
+
         document.getElementById("mNama").textContent = namaVal;
         document.getElementById("mDivisi").textContent = divisiVal;
         document.getElementById("mJenis").textContent = jenisVal;
         document.getElementById("mWaktu").textContent = waktuSekarang;
 
-        if (durasiText) {
-          mDurasiRow.style.display = "flex";
-          document.getElementById("mDurasi").textContent = durasiText;
-        } else {
-          mDurasiRow.style.display = "none";
-        }
+        if (durasiText) { mDurasiRow.style.display = "flex"; document.getElementById("mDurasi").textContent = durasiText; }
+        else { mDurasiRow.style.display = "none"; }
 
         if (alertText) {
           mAlert.textContent = alertText;
@@ -302,10 +310,7 @@
       } catch (err) {
         msg.textContent = "Gagal mengirim: " + err.message;
         msg.className = "status error";
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Kirim Absen";
-      }
+      } finally { btn.disabled = false; btn.textContent = "Kirim Absen"; }
     });
   </script>
 </body>

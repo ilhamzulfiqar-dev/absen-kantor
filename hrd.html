@@ -42,7 +42,7 @@
     .stat-value { font-size: 17px; font-weight: 700; color: #0f172a; }
     .stat-sub { font-size: 12px; color: #64748b; margin-top: 4px; }
     .filters, .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 145px; }
+    .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 140px; }
     .filter-info { font-size: 12px; color: #64748b; margin-top: 10px; }
     .table-wrap { background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 820px; }
@@ -79,9 +79,7 @@
 
   <div id="loginView" class="login-wrap">
     <div class="login-card">
-      <div class="login-logo">
-        <img src="logo.jpg" alt="Logo BPR XEN">
-      </div>
+      <div class="login-logo"><img src="logo.jpg" alt="Logo BPR XEN"></div>
       <h2 style="margin:0 0 6px; text-align:center;">Dashboard HRD</h2>
       <p class="subtitle" style="text-align:center;">Absen Karyawan BPR Xen</p>
       <form id="loginForm">
@@ -135,7 +133,7 @@
         <div class="stat-card purple">
           <div class="stat-label">Paling Sering Kurang Jam Kerja</div>
           <div class="stat-value" id="topKurangNama">-</div>
-          <div class="stat-sub" id="topKurangSub">0 kali (target 8 Jam Kerja)</div>
+          <div class="stat-sub" id="topKurangSub">0 kali</div>
         </div>
         <div class="stat-card danger">
           <div class="stat-label">Paling Sering Sakit</div>
@@ -182,6 +180,7 @@
             <option value="Absen Masuk">Absen Masuk</option>
             <option value="Absen Pulang">Absen Pulang</option>
           </select>
+          <input type="date" id="tanggalFilter" title="Filter per tanggal" onchange="applyFilters()">
           <select id="bulanFilter" onchange="applyFilters()">
             <option value="">Semua Bulan</option>
             <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
@@ -263,15 +262,24 @@
     let currentUserEmail = "";
     let allAbsen = [], filteredAbsen = [], allKaryawan = [], allPengajuan = [];
 
+    // Perbaikan utama: cegah penambahan +7 jam dua kali
+    function parseDbDate(val) {
+      if (!val) return new Date();
+      if (val instanceof Date) return val;
+      const s = String(val).replace(" ", "T");
+      if (s.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(s)) return new Date(s);
+      return new Date(s + "+07:00");
+    }
+
     function formatWIB(dateStr) {
-      return new Date(dateStr).toLocaleString("id-ID", {
+      return parseDbDate(dateStr).toLocaleString("id-ID", {
         timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric",
         hour: "2-digit", minute: "2-digit", second: "2-digit"
       }) + " WIB";
     }
 
     function getTanggalWIB(dateStr) {
-      return new Date(dateStr).toLocaleDateString("en-CA", { timeZone: TZ }); // YYYY-MM-DD
+      return parseDbDate(dateStr).toLocaleDateString("en-CA", { timeZone: TZ }); // YYYY-MM-DD
     }
 
     function hitungHari(mulai, selesai) {
@@ -454,12 +462,15 @@
     function applyFilters() {
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
       const j = document.getElementById("jenisFilter").value;
+      const tglPilih = document.getElementById("tanggalFilter").value; // YYYY-MM-DD
       const bln = document.getElementById("bulanFilter").value;
       const thn = document.getElementById("tahunFilter").value;
+
       filteredAbsen = allAbsen.filter(i => {
         const tgl = getTanggalWIB(i.created_at);
         return (!q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q)) &&
                (!j || i.jenis === j) &&
+               (!tglPilih || tgl === tglPilih) &&
                (!bln || tgl.slice(5, 7) === bln) &&
                (!thn || tgl.slice(0, 4) === thn);
       });
@@ -479,11 +490,12 @@
     function csvSafe(v) { return `"${String(v ?? "-").replace(/"/g, '""')}"`; }
     function exportCSV() {
       if (!filteredAbsen.length) return alert("Tidak ada data.");
+      const tglPilih = document.getElementById("tanggalFilter").value;
       const bln = document.getElementById("bulanFilter").value, thn = document.getElementById("tahunFilter").value;
-      const suffix = thn && bln ? `_${thn}-${bln}` : (thn ? `_${thn}` : (bln ? `_bulan-${bln}` : "_semua"));
+      const suffix = tglPilih ? `_${tglPilih}` : (thn && bln ? `_${thn}-${bln}` : (thn ? `_${thn}` : (bln ? `_bulan-${bln}` : "_semua")));
       let csv = "\uFEFFTanggal (WIB),Jam (WIB),Nama Karyawan,Divisi,Jenis Absen,Keterangan,Link Lokasi Maps\n";
       filteredAbsen.forEach(r => {
-        const d = new Date(r.created_at);
+        const d = parseDbDate(r.created_at);
         csv += [
           csvSafe(d.toLocaleDateString("id-ID", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" })),
           csvSafe(d.toLocaleTimeString("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" })),
