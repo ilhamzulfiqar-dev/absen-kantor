@@ -3,20 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard HRD - Login</title>
+  <title>Dashboard HRD - Analitik & Sisa Cuti</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #f1f5f9; color: #0f172a; padding: 20px; }
-    .container { max-width: 1100px; margin: auto; }
-    /* Layar Login */
+    .container { max-width: 1120px; margin: auto; }
     .login-wrap { min-height: 85vh; display: flex; align-items: center; justify-content: center; }
     .login-card { background: #fff; padding: 32px 28px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); max-width: 400px; width: 100%; }
     .login-card label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin: 12px 0 4px; }
     .login-card input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
     .btn-login { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #0f172a; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 18px; }
-    .btn-login:disabled { background: #94a3b8; }
-    /* Dashboard */
     .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
     h1 { margin: 0; font-size: 22px; }
     .subtitle { margin: 4px 0 0; font-size: 13px; color: #64748b; }
@@ -30,11 +27,19 @@
     .btn-danger { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; }
     .btn-success { background: #16a34a; color: #fff; padding: 6px 10px; font-size: 12px; }
     .card { background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); margin-bottom: 16px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat-card { background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); border-left: 4px solid #2563eb; }
+    .stat-card.warn { border-left-color: #f59e0b; }
+    .stat-card.danger { border-left-color: #ef4444; }
+    .stat-card.ok { border-left-color: #16a34a; }
+    .stat-label { font-size: 12px; color: #64748b; font-weight: 600; margin-bottom: 6px; }
+    .stat-value { font-size: 18px; font-weight: 700; color: #0f172a; }
+    .stat-sub { font-size: 12px; color: #64748b; margin-top: 4px; }
     .filters, .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 145px; }
     .filter-info { font-size: 12px; color: #64748b; margin-top: 10px; }
     .table-wrap { background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
     th, td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; }
     th { background: #f8fafc; color: #475569; font-weight: 600; }
     .badge { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
@@ -50,7 +55,6 @@
 </head>
 <body>
 
-  <!-- LAYAR LOGIN EMAIL & PASSWORD -->
   <div id="loginView" class="login-wrap">
     <div class="login-card">
       <h2 style="margin:0 0 6px; text-align:center;">Dashboard HRD</h2>
@@ -66,7 +70,6 @@
     </div>
   </div>
 
-  <!-- LAYAR DASHBOARD -->
   <div id="dashboardView" class="container hidden">
     <div class="header">
       <div>
@@ -81,13 +84,68 @@
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" id="tabRekapBtn" onclick="switchTab('rekap')">Rekap Absen</button>
+      <button class="tab-btn active" id="tabAnalitikBtn" onclick="switchTab('analitik')">Analitik & Sisa Cuti</button>
+      <button class="tab-btn" id="tabRekapBtn" onclick="switchTab('rekap')">Rekap Absen</button>
       <button class="tab-btn" id="tabKaryawanBtn" onclick="switchTab('karyawan')">Kelola Karyawan</button>
       <button class="tab-btn" id="tabCutiBtn" onclick="switchTab('cuti')">Approval Cuti / Izin</button>
     </div>
 
-    <!-- REKAP ABSEN -->
-    <div id="sectionRekap">
+    <!-- TAB ANALITIK & SISA CUTI -->
+    <div id="sectionAnalitik">
+      <div class="card filters">
+        <label style="font-size:13px; font-weight:600; color:#334155;">Periode Analitik:</label>
+        <select id="periodeAnalitik" onchange="renderAnalitik()" style="max-width:220px;">
+          <option value="tahun">Tahun Ini</option>
+          <option value="bulan">Bulan Ini</option>
+          <option value="minggu">7 Hari Terakhir (Minggu Ini)</option>
+          <option value="hari">Hari Ini</option>
+          <option value="semua">Semua Waktu</option>
+        </select>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card danger">
+          <div class="stat-label">Paling Sering Sakit</div>
+          <div class="stat-value" id="topSakitNama">-</div>
+          <div class="stat-sub" id="topSakitSub">0 kali / 0 hari</div>
+        </div>
+        <div class="stat-card warn">
+          <div class="stat-label">Paling Sering Izin</div>
+          <div class="stat-value" id="topIzinNama">-</div>
+          <div class="stat-sub" id="topIzinSub">0 kali / 0 hari</div>
+        </div>
+        <div class="stat-card ok">
+          <div class="stat-label">Total Cuti Tahunan Disetujui</div>
+          <div class="stat-value" id="totalCutiHari">0 hari</div>
+          <div class="stat-sub">Pada periode terpilih</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Tidak Absen (Hari Ini)</div>
+          <div class="stat-value" id="tidakMasukJumlah">0 orang</div>
+          <div class="stat-sub" id="tidakMasukDaftar">-</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nama Karyawan</th>
+              <th>Divisi</th>
+              <th>Hadir (Absen Masuk)</th>
+              <th>Cuti Tahunan Terpakai</th>
+              <th>Sisa Cuti Tahunan</th>
+              <th>Sakit</th>
+              <th>Izin / Cuti Lain</th>
+            </tr>
+          </thead>
+          <tbody id="analitikBody"><tr><td colspan="7" class="empty">Memuat analitik...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB REKAP ABSEN -->
+    <div id="sectionRekap" class="hidden">
       <div class="card">
         <div class="filters">
           <input type="text" id="searchInput" placeholder="Cari nama atau divisi..." oninput="applyFilters()">
@@ -98,18 +156,10 @@
           </select>
           <select id="bulanFilter" onchange="applyFilters()">
             <option value="">Semua Bulan</option>
-            <option value="01">Januari</option>
-            <option value="02">Februari</option>
-            <option value="03">Maret</option>
-            <option value="04">April</option>
-            <option value="05">Mei</option>
-            <option value="06">Juni</option>
-            <option value="07">Juli</option>
-            <option value="08">Agustus</option>
-            <option value="09">September</option>
-            <option value="10">Oktober</option>
-            <option value="11">November</option>
-            <option value="12">Desember</option>
+            <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
+            <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
+            <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
+            <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
           </select>
           <select id="tahunFilter" onchange="applyFilters()">
             <option value="">Semua Tahun</option>
@@ -120,22 +170,13 @@
 
       <div class="table-wrap">
         <table>
-          <thead>
-            <tr>
-              <th>Waktu</th>
-              <th>Nama</th>
-              <th>Divisi</th>
-              <th>Jenis</th>
-              <th>Keterangan</th>
-              <th>Lokasi</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Waktu</th><th>Nama</th><th>Divisi</th><th>Jenis</th><th>Keterangan</th><th>Lokasi</th></tr></thead>
           <tbody id="tableBody"><tr><td colspan="6" class="empty">Memuat...</td></tr></tbody>
         </table>
       </div>
     </div>
 
-    <!-- KELOLA KARYAWAN -->
+    <!-- TAB KELOLA KARYAWAN -->
     <div id="sectionKaryawan" class="hidden">
       <div class="card">
         <form id="addKaryawanForm" class="form-row">
@@ -152,11 +193,11 @@
       </div>
     </div>
 
-    <!-- APPROVAL CUTI -->
+    <!-- TAB APPROVAL CUTI -->
     <div id="sectionCuti" class="hidden">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Kode</th><th>Nama</th><th>Jenis</th><th>Tanggal</th><th>Status</th><th>Lampiran</th><th>Aksi Approval</th></tr></thead>
+          <thead><tr><th>Kode</th><th>Nama</th><th>Jenis</th><th>Tanggal (Durasi)</th><th>Status</th><th>Lampiran</th><th>Aksi Approval</th></tr></thead>
           <tbody id="cutiBody"><tr><td colspan="7" class="empty">Memuat...</td></tr></tbody>
         </table>
       </div>
@@ -167,39 +208,53 @@
     const SUPABASE_URL = "https://kptoakrtgptlzkawhbjr.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_oXkykblGwMVQ1c6Rv2UUug_6b_PlnAF";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const KUOTA_TAHUNAN = 12;
 
-    let allAbsen = [], filteredAbsen = [];
+    let allAbsen = [], filteredAbsen = [], allKaryawan = [], allPengajuan = [];
+
+    function hitungHari(mulai, selesai) {
+      const d1 = new Date(mulai), d2 = new Date(selesai);
+      const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
+      return diff > 0 ? diff : 1;
+    }
+
+    function dalamPeriode(dateStr, periode) {
+      if (periode === "semua") return true;
+      const d = new Date(dateStr);
+      const now = new Date();
+      if (periode === "hari") {
+        return d.toDateString() === now.toDateString();
+      } else if (periode === "minggu") {
+        const tujuhHariLalu = new Date(now);
+        tujuhHariLalu.setDate(now.getDate() - 6);
+        tujuhHariLalu.setHours(0,0,0,0);
+        return d >= tujuhHariLalu;
+      } else if (periode === "bulan") {
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      } else if (periode === "tahun") {
+        return d.getFullYear() === now.getFullYear();
+      }
+      return true;
+    }
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const btn = document.getElementById("loginBtn");
-      const errBox = document.getElementById("loginErr");
-      btn.disabled = true;
-      btn.textContent = "Memeriksa...";
-      errBox.classList.add("hidden");
-
+      const btn = document.getElementById("loginBtn"), errBox = document.getElementById("loginErr");
+      btn.disabled = true; btn.textContent = "Memeriksa..."; errBox.classList.add("hidden");
       const { error } = await db.auth.signInWithPassword({
         email: document.getElementById("loginEmail").value.trim(),
         password: document.getElementById("loginPassword").value
       });
-
       if (error) {
         errBox.textContent = "Login gagal: " + error.message;
         errBox.classList.remove("hidden");
-        btn.disabled = false;
-        btn.textContent = "Masuk";
-        return;
+        btn.disabled = false; btn.textContent = "Masuk"; return;
       }
-
-      btn.disabled = false;
-      btn.textContent = "Masuk";
+      btn.disabled = false; btn.textContent = "Masuk";
       cekAkses();
     });
 
-    async function logout() {
-      await db.auth.signOut();
-      location.reload();
-    }
+    async function logout() { await db.auth.signOut(); location.reload(); }
 
     async function cekAkses() {
       const { data: { session } } = await db.auth.getSession();
@@ -208,60 +263,133 @@
         document.getElementById("dashboardView").classList.add("hidden");
         return;
       }
-
       const email = session.user.email;
       const { data: admin } = await db.from("admin_hrd").select("email").eq("email", email).maybeSingle();
-
       if (!admin) {
         await db.auth.signOut();
         const errBox = document.getElementById("loginErr");
         errBox.textContent = `Akses ditolak: email (${email}) belum terdaftar di tabel admin_hrd.`;
-        errBox.classList.remove("hidden");
-        return;
+        errBox.classList.remove("hidden"); return;
       }
-
       document.getElementById("userInfo").textContent = `Login sebagai: ${email} (Akses Terverifikasi)`;
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("dashboardView").classList.remove("hidden");
-      loadAbsen();
+      refreshAll();
     }
 
     function switchTab(t) {
-      ["Rekap", "Karyawan", "Cuti"].forEach(n => {
+      ["Analitik", "Rekap", "Karyawan", "Cuti"].forEach(n => {
         const key = n.toLowerCase();
         document.getElementById("section" + n).classList.toggle("hidden", key !== t);
         document.getElementById("tab" + n + "Btn").classList.toggle("active", key === t);
       });
-      if (t === "karyawan") loadKaryawan();
-      if (t === "cuti") loadCuti();
+      if (t === "analitik") renderAnalitik();
     }
 
-    function refreshAll() { loadAbsen(); loadKaryawan(); loadCuti(); }
+    async function refreshAll() {
+      const [absRes, karRes, penRes] = await Promise.all([
+        db.from("absen").select("*").order("created_at", { ascending: false }),
+        db.from("karyawan").select("*").order("nama"),
+        db.from("pengajuan").select("*").order("created_at", { ascending: false })
+      ]);
+      allAbsen = absRes.data || [];
+      allKaryawan = karRes.data || [];
+      allPengajuan = penRes.data || [];
+      isiPilihanTahun();
+      applyFilters();
+      renderKaryawan();
+      renderCuti();
+      renderAnalitik();
+    }
+
+    function renderAnalitik() {
+      const periode = document.getElementById("periodeAnalitik").value;
+      const thnSekarang = new Date().getFullYear();
+
+      const stats = {};
+      allKaryawan.forEach(k => {
+        stats[k.nama] = { divisi: k.divisi, status: k.status, hadir: 0, cutiTahunIni: 0, cutiPeriode: 0, sakitKali: 0, sakitHari: 0, izinKali: 0, izinHari: 0 };
+      });
+
+      const hadirHariIni = new Set();
+      allAbsen.forEach(a => {
+        if (a.jenis === "Absen Masuk") {
+          if (dalamPeriode(a.created_at, "hari")) hadirHariIni.add(a.nama);
+          if (dalamPeriode(a.created_at, periode) && stats[a.nama]) stats[a.nama].hadir++;
+        }
+      });
+
+      let totalCutiPeriode = 0;
+      allPengajuan.filter(p => p.status === "Disetujui").forEach(p => {
+        if (!stats[p.nama]) return;
+        const durasi = hitungHari(p.mulai, p.selesai);
+        if (p.jenis === "Cuti Tahunan" && new Date(p.mulai).getFullYear() === thnSekarang) {
+          stats[p.nama].cutiTahunIni += durasi;
+        }
+        if (dalamPeriode(p.mulai, periode)) {
+          if (p.jenis === "Cuti Tahunan") {
+            stats[p.nama].cutiPeriode += durasi;
+            totalCutiPeriode += durasi;
+          } else if (p.jenis.toLowerCase().includes("sakit")) {
+            stats[p.nama].sakitKali++;
+            stats[p.nama].sakitHari += durasi;
+          } else {
+            stats[p.nama].izinKali++;
+            stats[p.nama].izinHari += durasi;
+          }
+        }
+      });
+
+      // Top Sakit & Top Izin
+      let topSakit = { nama: "-", kali: 0, hari: 0 };
+      let topIzin = { nama: "-", kali: 0, hari: 0 };
+      const tidakMasuk = [];
+
+      Object.entries(stats).forEach(([nama, s]) => {
+        if (s.sakitHari > topSakit.hari || (s.sakitHari === topSakit.hari && s.sakitKali > topSakit.kali)) {
+          topSakit = { nama, kali: s.sakitKali, hari: s.sakitHari };
+        }
+        if (s.izinHari > topIzin.hari || (s.izinHari === topIzin.hari && s.izinKali > topIzin.kali)) {
+          topIzin = { nama, kali: s.izinKali, hari: s.izinHari };
+        }
+        if (s.status === "Aktif" && !hadirHariIni.has(nama)) tidakMasuk.push(nama);
+      });
+
+      document.getElementById("topSakitNama").textContent = topSakit.hari > 0 ? topSakit.nama : "-";
+      document.getElementById("topSakitSub").textContent = `${topSakit.kali} kali / ${topSakit.hari} hari`;
+      document.getElementById("topIzinNama").textContent = topIzin.hari > 0 ? topIzin.nama : "-";
+      document.getElementById("topIzinSub").textContent = `${topIzin.kali} kali / ${topIzin.hari} hari`;
+      document.getElementById("totalCutiHari").textContent = `${totalCutiPeriode} hari`;
+      document.getElementById("tidakMasukJumlah").textContent = `${tidakMasuk.length} orang`;
+      document.getElementById("tidakMasukDaftar").textContent = tidakMasuk.length ? tidakMasuk.slice(0, 3).join(", ") + (tidakMasuk.length > 3 ? ", dll." : "") : "Semua karyawan aktif sudah absen";
+
+      const tb = document.getElementById("analitikBody");
+      const entries = Object.entries(stats);
+      if (!entries.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">Belum ada data karyawan.</td></tr>`; return; }
+
+      tb.innerHTML = entries.map(([nama, s]) => {
+        const sisa = Math.max(0, KUOTA_TAHUNAN - s.cutiTahunIni);
+        const badgeSisa = sisa <= 2 ? "badge-no" : (sisa <= 5 ? "badge-warn" : "badge-ok");
+        return `<tr>
+          <td><strong>${nama}</strong></td>
+          <td>${s.divisi}</td>
+          <td>${s.hadir} kali</td>
+          <td>${s.cutiPeriode} hari</td>
+          <td><span class="badge ${badgeSisa}">${sisa} / ${KUOTA_TAHUNAN} hari</span></td>
+          <td>${s.sakitKali} kali (${s.sakitHari} hr)</td>
+          <td>${s.izinKali} kali (${s.izinHari} hr)</td>
+        </tr>`;
+      }).join("");
+    }
 
     function isiPilihanTahun() {
       const select = document.getElementById("tahunFilter");
-      const currentVal = select.value;
-      const tahunSet = new Set();
-      tahunSet.add(String(new Date().getFullYear()));
-      allAbsen.forEach(i => {
-        const d = new Date(i.created_at);
-        if (!isNaN(d)) tahunSet.add(String(d.getFullYear()));
-      });
+      const cur = select.value;
+      const tahunSet = new Set([String(new Date().getFullYear())]);
+      allAbsen.forEach(i => { const d = new Date(i.created_at); if (!isNaN(d)) tahunSet.add(String(d.getFullYear())); });
       const sorted = Array.from(tahunSet).sort((a, b) => b - a);
-      select.innerHTML = `<option value="">Semua Tahun</option>` +
-        sorted.map(t => `<option value="${t}">${t}</option>`).join("");
-      if (currentVal && sorted.includes(currentVal)) select.value = currentVal;
-    }
-
-    async function loadAbsen() {
-      const { data, error } = await db.from("absen").select("*").order("created_at", { ascending: false });
-      if (error) {
-        document.getElementById("tableBody").innerHTML = `<tr><td colspan="6" class="empty">Error: ${error.message}</td></tr>`;
-        return;
-      }
-      allAbsen = data || [];
-      isiPilihanTahun();
-      applyFilters();
+      select.innerHTML = `<option value="">Semua Tahun</option>` + sorted.map(t => `<option value="${t}">${t}</option>`).join("");
+      if (cur && sorted.includes(cur)) select.value = cur;
     }
 
     function applyFilters() {
@@ -271,74 +399,48 @@
       const thn = document.getElementById("tahunFilter").value;
 
       filteredAbsen = allAbsen.filter(i => {
-        const cocokTeks = !q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q);
-        const cocokJenis = !j || i.jenis === j;
         const d = new Date(i.created_at);
-        const itemBln = String(d.getMonth() + 1).padStart(2, "0");
-        const itemThn = String(d.getFullYear());
-        const cocokBln = !bln || itemBln === bln;
-        const cocokThn = !thn || itemThn === thn;
-        return cocokTeks && cocokJenis && cocokBln && cocokThn;
+        return (!q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q)) &&
+               (!j || i.jenis === j) &&
+               (!bln || String(d.getMonth() + 1).padStart(2, "0") === bln) &&
+               (!thn || String(d.getFullYear()) === thn);
       });
-
       document.getElementById("filterInfo").textContent = `Menampilkan ${filteredAbsen.length} dari ${allAbsen.length} total data absen`;
-
       const tb = document.getElementById("tableBody");
-      if (!filteredAbsen.length) {
-        tb.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada data absen yang cocok dengan filter.</td></tr>`;
-        return;
-      }
+      if (!filteredAbsen.length) { tb.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada data absen.</td></tr>`; return; }
       tb.innerHTML = filteredAbsen.map(i => `
         <tr>
           <td>${new Date(i.created_at).toLocaleString("id-ID")}</td>
-          <td><strong>${i.nama}</strong></td>
-          <td>${i.divisi}</td>
+          <td><strong>${i.nama}</strong></td><td>${i.divisi}</td>
           <td><span class="badge ${i.jenis === 'Absen Masuk' ? 'badge-ok' : 'badge-blue'}">${i.jenis}</span></td>
           <td>${i.keterangan || "-"}</td>
           <td>${i.lokasi && i.lokasi !== "-" ? `<a class="link-btn" href="${i.lokasi}" target="_blank">Maps</a>` : "-"}</td>
         </tr>`).join("");
     }
 
-    function csvSafe(val) {
-      const s = String(val ?? "-").replace(/"/g, '""');
-      return `"${s}"`;
-    }
-
+    function csvSafe(v) { return `"${String(v ?? "-").replace(/"/g, '""')}"`; }
     function exportCSV() {
-      if (!filteredAbsen.length) return alert("Tidak ada data untuk di-download pada filter ini.");
-
-      const bln = document.getElementById("bulanFilter").value;
-      const thn = document.getElementById("tahunFilter").value;
+      if (!filteredAbsen.length) return alert("Tidak ada data.");
+      const bln = document.getElementById("bulanFilter").value, thn = document.getElementById("tahunFilter").value;
       const suffix = thn && bln ? `_${thn}-${bln}` : (thn ? `_${thn}` : (bln ? `_bulan-${bln}` : "_semua"));
-
       let csv = "\uFEFFTanggal,Jam,Nama Karyawan,Divisi,Jenis Absen,Keterangan,Link Lokasi Maps\n";
       filteredAbsen.forEach(r => {
         const d = new Date(r.created_at);
-        const tgl = d.toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric" });
-        const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
         csv += [
-          csvSafe(tgl),
-          csvSafe(jam),
-          csvSafe(r.nama),
-          csvSafe(r.divisi),
-          csvSafe(r.jenis),
-          csvSafe(r.keterangan || "-"),
-          csvSafe(r.lokasi || "-")
+          csvSafe(d.toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric" })),
+          csvSafe(d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })),
+          csvSafe(r.nama), csvSafe(r.divisi), csvSafe(r.jenis), csvSafe(r.keterangan || "-"), csvSafe(r.lokasi || "-")
         ].join(",") + "\n";
       });
-
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-      a.download = `rekap-absen${suffix}.csv`;
-      a.click();
+      a.download = `rekap-absen${suffix}.csv`; a.click();
     }
 
-    async function loadKaryawan() {
-      const { data, error } = await db.from("karyawan").select("*").order("nama");
+    function renderKaryawan() {
       const tb = document.getElementById("karyawanBody");
-      if (error) { tb.innerHTML = `<tr><td colspan="4" class="empty">Error: ${error.message}</td></tr>`; return; }
-      if (!data.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Belum ada karyawan terdaftar.</td></tr>`; return; }
-      tb.innerHTML = data.map(k => {
+      if (!allKaryawan.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Belum ada karyawan terdaftar.</td></tr>`; return; }
+      tb.innerHTML = allKaryawan.map(k => {
         const aktif = k.status === "Aktif";
         return `<tr>
           <td><strong>${k.nama}</strong></td><td>${k.divisi}</td>
@@ -352,21 +454,20 @@
       e.preventDefault();
       await db.from("karyawan").insert([{ nama: document.getElementById("newNama").value.trim(), divisi: document.getElementById("newDivisi").value.trim(), status: "Aktif" }]);
       document.getElementById("addKaryawanForm").reset();
-      loadKaryawan();
+      refreshAll();
     });
 
     async function toggleKaryawan(id, status) {
       await db.from("karyawan").update({ status }).eq("id", id);
-      loadKaryawan();
+      refreshAll();
     }
 
-    async function loadCuti() {
-      const { data, error } = await db.from("pengajuan").select("*").order("created_at", { ascending: false });
+    function renderCuti() {
       const tb = document.getElementById("cutiBody");
-      if (error) { tb.innerHTML = `<tr><td colspan="7" class="empty">Error: ${error.message}</td></tr>`; return; }
-      if (!data.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">Belum ada pengajuan.</td></tr>`; return; }
-      tb.innerHTML = data.map(p => {
+      if (!allPengajuan.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">Belum ada pengajuan.</td></tr>`; return; }
+      tb.innerHTML = allPengajuan.map(p => {
         const b = p.status === "Disetujui" ? "badge-ok" : (p.status.includes("Ditolak") ? "badge-no" : "badge-warn");
+        const durasi = hitungHari(p.mulai, p.selesai);
         let aksi = "-";
         if (p.status === "Menunggu Approval 1") {
           const next = p.butuh_app2 ? "Menunggu Approval 2" : "Disetujui";
@@ -376,7 +477,7 @@
         }
         return `<tr>
           <td>${p.kode}</td><td><strong>${p.nama}</strong></td><td>${p.jenis}</td>
-          <td>${p.mulai} s/d ${p.selesai}</td>
+          <td>${p.mulai} s/d ${p.selesai} <strong>(${durasi} hr)</strong></td>
           <td><span class="badge ${b}">${p.status}</span></td>
           <td>${p.lampiran_url !== "-" ? `<a class="link-btn" href="${p.lampiran_url}" target="_blank">Lihat</a>` : "-"}</td>
           <td>${aksi}</td>
@@ -386,7 +487,7 @@
 
     async function updateCuti(id, status, log) {
       await db.from("pengajuan").update({ status, riwayat: log + " (" + new Date().toLocaleString("id-ID") + ")" }).eq("id", id);
-      loadCuti();
+      refreshAll();
     }
 
     cekAkses();

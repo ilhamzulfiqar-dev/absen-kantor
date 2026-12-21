@@ -3,14 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pengajuan Cuti & Status Approval</title>
+  <title>Pengajuan Cuti & Izin</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #f1f5f9; color: #0f172a; padding: 16px; }
-    .container { max-width: 520px; margin: 20px auto; background: #fff; padding: 24px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); }
+    .container { max-width: 540px; margin: 20px auto; background: #fff; padding: 24px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); }
     h1 { margin: 0 0 4px; font-size: 20px; }
-    .subtitle { margin: 0 0 16px; font-size: 13px; color: #64748b; }
+    .subtitle { margin: 0 0 12px; font-size: 13px; color: #64748b; }
+    .back-link { display: inline-block; font-size: 13px; font-weight: 600; color: #2563eb; text-decoration: none; margin-bottom: 14px; }
+    .quota-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-bottom: 14px; display: none; }
     .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
     .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; background: #e2e8f0; color: #334155; }
     .tab-btn.active { background: #2563eb; color: #fff; }
@@ -18,6 +20,7 @@
     input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; margin-bottom: 12px; }
     .row { display: flex; gap: 10px; } .row > div { flex: 1; }
     .btn-submit { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .btn-submit:disabled { background: #94a3b8; }
     .status { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 13px; display: none; text-align: center; }
     .status.success { display: block; background: #dcfce7; color: #166534; }
     .status.error { display: block; background: #fee2e2; color: #991b1b; }
@@ -31,7 +34,11 @@
 <body>
   <div class="container">
     <h1>Pengajuan Cuti & Izin</h1>
-    <p class="subtitle">Terhubung ke Supabase</p>
+    <p class="subtitle">Sesuai aturan cuti & izin pemerintah (UU Ketenagakerjaan)</p>
+    <a href="index.html" class="back-link">← Kembali ke Halaman Absen</a>
+
+    <div class="quota-box" id="quotaBox"></div>
+
     <div class="tabs">
       <button class="tab-btn active" id="tabFormBtn" onclick="switchTab('form')">Ajukan Baru</button>
       <button class="tab-btn" id="tabStatusBtn" onclick="switchTab('status')">Status Approval Saya</button>
@@ -43,17 +50,32 @@
         <select id="nama" required><option value="">-- Memuat... --</option></select>
         <label>Divisi (Otomatis)</label>
         <input type="text" id="divisi" readonly style="background:#f8fafc;">
-        <label>Jenis Ketidakhadiran</label>
-        <select id="jenis"><option value="Cuti Tahunan">Cuti Tahunan</option><option value="Sakit">Sakit</option><option value="Izin">Izin</option></select>
+        <label>Jenis Cuti / Sakit / Izin</label>
+        <select id="jenis">
+          <option value="Cuti Tahunan">Cuti Tahunan (Kuota 12 hari/tahun)</option>
+          <option value="Sakit">Sakit (Sesuai surat dokter)</option>
+          <option value="Sakit (Haid)">Sakit Haid (Maks. 2 hari)</option>
+          <option value="Izin Pribadi">Izin Pribadi</option>
+          <option value="Cuti Melahirkan">Cuti Melahirkan (3 bulan)</option>
+          <option value="Cuti Keguguran">Cuti Keguguran (1,5 bulan)</option>
+          <option value="Cuti Menikah">Cuti Menikah (3 hari)</option>
+          <option value="Izin Anak Menikah">Izin Anak Menikah (2 hari)</option>
+          <option value="Izin Anak Khitan/Baptis">Izin Anak Khitan / Baptis (2 hari)</option>
+          <option value="Izin Istri Melahirkan/Keguguran">Izin Istri Melahirkan / Keguguran (2 hari)</option>
+          <option value="Izin Keluarga Inti Meninggal">Izin Keluarga Inti Meninggal (2 hari)</option>
+          <option value="Izin Keluarga Serumah Meninggal">Izin Keluarga Serumah Meninggal (1 hari)</option>
+        </select>
         <div class="row">
           <div><label>Mulai</label><input type="date" id="mulai" required></div>
           <div><label>Selesai</label><input type="date" id="selesai" required></div>
         </div>
-        <label>Alasan</label>
-        <textarea id="alasan" rows="3" required></textarea>
+        <label>Alasan / Keterangan</label>
+        <textarea id="alasan" rows="3" required placeholder="Tuliskan alasan singkat..."></textarea>
         <label>Lampiran / Surat Dokter (Opsional)</label>
         <input type="file" id="lampiran" accept="image/*,.pdf">
-        <label style="display:flex; gap:8px; align-items:center; font-weight:normal;"><input type="checkbox" id="butuhApp2" checked style="width:auto; margin:0;"> Butuh Approval 2 (Berjenjang)</label>
+        <label style="display:flex; gap:8px; align-items:center; font-weight:normal; margin-bottom:14px;">
+          <input type="checkbox" id="butuhApp2" checked style="width:auto; margin:0;"> Butuh Approval 2 (Berjenjang)
+        </label>
         <button type="submit" class="btn-submit" id="submitBtn">Kirim Pengajuan</button>
       </form>
       <div id="statusMsg" class="status"></div>
@@ -69,9 +91,35 @@
     const SUPABASE_URL = "https://kptoakrtgptlzkawhbjr.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_oXkykblGwMVQ1c6Rv2UUug_6b_PlnAF";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const KUOTA_TAHUNAN = 12;
 
     const namaSelect = document.getElementById("nama");
     const filterNama = document.getElementById("filterNama");
+    const quotaBox = document.getElementById("quotaBox");
+
+    function hitungHari(mulai, selesai) {
+      const d1 = new Date(mulai), d2 = new Date(selesai);
+      const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
+      return diff > 0 ? diff : 1;
+    }
+
+    async function cekSisaCuti(nama) {
+      if (!nama) { quotaBox.style.display = "none"; return; }
+      const thn = new Date().getFullYear();
+      const { data } = await db.from("pengajuan")
+        .select("mulai, selesai, jenis, status")
+        .eq("nama", nama)
+        .eq("jenis", "Cuti Tahunan")
+        .eq("status", "Disetujui");
+
+      let terpakai = 0;
+      (data || []).forEach(p => {
+        if (new Date(p.mulai).getFullYear() === thn) terpakai += hitungHari(p.mulai, p.selesai);
+      });
+      const sisa = Math.max(0, KUOTA_TAHUNAN - terpakai);
+      quotaBox.style.display = "block";
+      quotaBox.textContent = `Sisa Cuti Tahunan (${thn}) untuk ${nama}: ${sisa} hari (Terpakai ${terpakai} dari ${KUOTA_TAHUNAN} hari)`;
+    }
 
     function switchTab(t) {
       document.getElementById("sectionForm").classList.toggle("hidden", t !== "form");
@@ -87,10 +135,12 @@
       namaSelect.innerHTML = `<option value="">-- Pilih Nama --</option>` + opts;
       filterNama.innerHTML = `<option value="">-- Pilih Nama --</option>` + opts;
     }
+
     namaSelect.addEventListener("change", () => {
       const opt = namaSelect.options[namaSelect.selectedIndex];
       document.getElementById("divisi").value = opt ? (opt.getAttribute("data-divisi") || "") : "";
       filterNama.value = namaSelect.value;
+      cekSisaCuti(namaSelect.value);
     });
 
     document.getElementById("cutiForm").addEventListener("submit", async (e) => {
@@ -118,6 +168,8 @@
         msg.textContent = "Berhasil dikirim! Pantau di tab Status Approval Saya.";
         msg.className = "status success";
         document.getElementById("cutiForm").reset();
+        document.getElementById("divisi").value = "";
+        quotaBox.style.display = "none";
       } catch (err) {
         msg.textContent = "Gagal: " + err.message; msg.className = "status error";
       } finally { btn.disabled = false; btn.textContent = "Kirim Pengajuan"; }
@@ -126,13 +178,15 @@
     async function loadStatusSaya() {
       const box = document.getElementById("statusList");
       if (!filterNama.value) return;
+      cekSisaCuti(filterNama.value);
       const { data } = await db.from("pengajuan").select("*").eq("nama", filterNama.value).order("created_at", { ascending: false });
       if (!data || !data.length) { box.innerHTML = `<div class="empty">Belum ada pengajuan.</div>`; return; }
       box.innerHTML = data.map(p => {
         const b = p.status === "Disetujui" ? "b-ok" : (p.status.includes("Ditolak") ? "b-no" : "b-wait");
+        const durasi = hitungHari(p.mulai, p.selesai);
         return `<div class="req-card">
           <div style="display:flex; justify-content:space-between; margin-bottom:4px;"><strong>${p.kode}</strong><span class="badge ${b}">${p.status}</span></div>
-          <div>${p.jenis} (${p.mulai} s/d ${p.selesai})</div>
+          <div>${p.jenis} • <strong>${durasi} hari</strong> (${p.mulai} s/d ${p.selesai})</div>
           <div style="font-size:12px; color:#64748b; margin-top:4px;">${p.alasan} • ${p.riwayat}</div>
         </div>`;
       }).join("");
