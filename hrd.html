@@ -30,10 +30,11 @@
     .btn-danger { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; }
     .btn-success { background: #16a34a; color: #fff; padding: 6px 10px; font-size: 12px; }
     .card { background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); margin-bottom: 16px; }
-    .filters, .form-row { display: flex; flex-wrap: wrap; gap: 10px; }
-    .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 160px; }
+    .filters, .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 145px; }
+    .filter-info { font-size: 12px; color: #64748b; margin-top: 10px; }
     .table-wrap { background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
     th, td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; }
     th { background: #f8fafc; color: #475569; font-weight: 600; }
     .badge { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
@@ -85,23 +86,56 @@
       <button class="tab-btn" id="tabCutiBtn" onclick="switchTab('cuti')">Approval Cuti / Izin</button>
     </div>
 
+    <!-- REKAP ABSEN -->
     <div id="sectionRekap">
-      <div class="card filters">
-        <input type="text" id="searchInput" placeholder="Cari nama atau divisi..." oninput="applyFilters()">
-        <select id="jenisFilter" onchange="applyFilters()">
-          <option value="">Semua Jenis</option>
-          <option value="Absen Masuk">Absen Masuk</option>
-          <option value="Absen Pulang">Absen Pulang</option>
-        </select>
+      <div class="card">
+        <div class="filters">
+          <input type="text" id="searchInput" placeholder="Cari nama atau divisi..." oninput="applyFilters()">
+          <select id="jenisFilter" onchange="applyFilters()">
+            <option value="">Semua Jenis</option>
+            <option value="Absen Masuk">Absen Masuk</option>
+            <option value="Absen Pulang">Absen Pulang</option>
+          </select>
+          <select id="bulanFilter" onchange="applyFilters()">
+            <option value="">Semua Bulan</option>
+            <option value="01">Januari</option>
+            <option value="02">Februari</option>
+            <option value="03">Maret</option>
+            <option value="04">April</option>
+            <option value="05">Mei</option>
+            <option value="06">Juni</option>
+            <option value="07">Juli</option>
+            <option value="08">Agustus</option>
+            <option value="09">September</option>
+            <option value="10">Oktober</option>
+            <option value="11">November</option>
+            <option value="12">Desember</option>
+          </select>
+          <select id="tahunFilter" onchange="applyFilters()">
+            <option value="">Semua Tahun</option>
+          </select>
+        </div>
+        <div class="filter-info" id="filterInfo">Menampilkan 0 data absen</div>
       </div>
+
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Waktu</th><th>Nama</th><th>Divisi</th><th>Jenis</th><th>Keterangan</th><th>Lokasi</th><th>Foto</th></tr></thead>
-          <tbody id="tableBody"><tr><td colspan="7" class="empty">Memuat...</td></tr></tbody>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Nama</th>
+              <th>Divisi</th>
+              <th>Jenis</th>
+              <th>Keterangan</th>
+              <th>Lokasi</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"><tr><td colspan="6" class="empty">Memuat...</td></tr></tbody>
         </table>
       </div>
     </div>
 
+    <!-- KELOLA KARYAWAN -->
     <div id="sectionKaryawan" class="hidden">
       <div class="card">
         <form id="addKaryawanForm" class="form-row">
@@ -118,6 +152,7 @@
       </div>
     </div>
 
+    <!-- APPROVAL CUTI -->
     <div id="sectionCuti" class="hidden">
       <div class="table-wrap">
         <table>
@@ -203,19 +238,56 @@
 
     function refreshAll() { loadAbsen(); loadKaryawan(); loadCuti(); }
 
+    function isiPilihanTahun() {
+      const select = document.getElementById("tahunFilter");
+      const currentVal = select.value;
+      const tahunSet = new Set();
+      tahunSet.add(String(new Date().getFullYear()));
+      allAbsen.forEach(i => {
+        const d = new Date(i.created_at);
+        if (!isNaN(d)) tahunSet.add(String(d.getFullYear()));
+      });
+      const sorted = Array.from(tahunSet).sort((a, b) => b - a);
+      select.innerHTML = `<option value="">Semua Tahun</option>` +
+        sorted.map(t => `<option value="${t}">${t}</option>`).join("");
+      if (currentVal && sorted.includes(currentVal)) select.value = currentVal;
+    }
+
     async function loadAbsen() {
       const { data, error } = await db.from("absen").select("*").order("created_at", { ascending: false });
-      if (error) { document.getElementById("tableBody").innerHTML = `<tr><td colspan="7" class="empty">Error: ${error.message}</td></tr>`; return; }
+      if (error) {
+        document.getElementById("tableBody").innerHTML = `<tr><td colspan="6" class="empty">Error: ${error.message}</td></tr>`;
+        return;
+      }
       allAbsen = data || [];
+      isiPilihanTahun();
       applyFilters();
     }
 
     function applyFilters() {
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
       const j = document.getElementById("jenisFilter").value;
-      filteredAbsen = allAbsen.filter(i => (!q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q)) && (!j || i.jenis === j));
+      const bln = document.getElementById("bulanFilter").value;
+      const thn = document.getElementById("tahunFilter").value;
+
+      filteredAbsen = allAbsen.filter(i => {
+        const cocokTeks = !q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q);
+        const cocokJenis = !j || i.jenis === j;
+        const d = new Date(i.created_at);
+        const itemBln = String(d.getMonth() + 1).padStart(2, "0");
+        const itemThn = String(d.getFullYear());
+        const cocokBln = !bln || itemBln === bln;
+        const cocokThn = !thn || itemThn === thn;
+        return cocokTeks && cocokJenis && cocokBln && cocokThn;
+      });
+
+      document.getElementById("filterInfo").textContent = `Menampilkan ${filteredAbsen.length} dari ${allAbsen.length} total data absen`;
+
       const tb = document.getElementById("tableBody");
-      if (!filteredAbsen.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">Belum ada data absen.</td></tr>`; return; }
+      if (!filteredAbsen.length) {
+        tb.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada data absen yang cocok dengan filter.</td></tr>`;
+        return;
+      }
       tb.innerHTML = filteredAbsen.map(i => `
         <tr>
           <td>${new Date(i.created_at).toLocaleString("id-ID")}</td>
@@ -223,18 +295,42 @@
           <td>${i.divisi}</td>
           <td><span class="badge ${i.jenis === 'Absen Masuk' ? 'badge-ok' : 'badge-blue'}">${i.jenis}</span></td>
           <td>${i.keterangan || "-"}</td>
-          <td>${i.lokasi !== "-" ? `<a class="link-btn" href="${i.lokasi}" target="_blank">Maps</a>` : "-"}</td>
-          <td>${i.foto_url !== "-" ? `<a class="link-btn" href="${i.foto_url}" target="_blank">Foto</a>` : "-"}</td>
+          <td>${i.lokasi && i.lokasi !== "-" ? `<a class="link-btn" href="${i.lokasi}" target="_blank">Maps</a>` : "-"}</td>
         </tr>`).join("");
     }
 
+    function csvSafe(val) {
+      const s = String(val ?? "-").replace(/"/g, '""');
+      return `"${s}"`;
+    }
+
     function exportCSV() {
-      if (!filteredAbsen.length) return alert("Tidak ada data.");
-      let csv = "Waktu,Nama,Divisi,Jenis,Keterangan,Lokasi,Foto\n";
-      filteredAbsen.forEach(r => csv += `"${r.created_at}","${r.nama}","${r.divisi}","${r.jenis}","${r.keterangan}","${r.lokasi}","${r.foto_url}"\n`);
+      if (!filteredAbsen.length) return alert("Tidak ada data untuk di-download pada filter ini.");
+
+      const bln = document.getElementById("bulanFilter").value;
+      const thn = document.getElementById("tahunFilter").value;
+      const suffix = thn && bln ? `_${thn}-${bln}` : (thn ? `_${thn}` : (bln ? `_bulan-${bln}` : "_semua"));
+
+      let csv = "\uFEFFTanggal,Jam,Nama Karyawan,Divisi,Jenis Absen,Keterangan,Link Lokasi Maps\n";
+      filteredAbsen.forEach(r => {
+        const d = new Date(r.created_at);
+        const tgl = d.toLocaleDateString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric" });
+        const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        csv += [
+          csvSafe(tgl),
+          csvSafe(jam),
+          csvSafe(r.nama),
+          csvSafe(r.divisi),
+          csvSafe(r.jenis),
+          csvSafe(r.keterangan || "-"),
+          csvSafe(r.lokasi || "-")
+        ].join(",") + "\n";
+      });
+
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-      a.download = "rekap-absen.csv"; a.click();
+      a.download = `rekap-absen${suffix}.csv`;
+      a.click();
     }
 
     async function loadKaryawan() {
