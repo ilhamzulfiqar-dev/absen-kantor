@@ -71,13 +71,12 @@
   </div>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwUTRoxNf6UnNGbf_H0lYQvz54b3XVXI79--Gu6zU974d4uYBLsP7UKcofG-9p-TWGd/exec";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbynq1rVqI_awImAX5qy6cCQ76PzQd88bqWC6_JVcl0ML-viOocvOs2uQIVWxA8fWjTj/exec";
 
     let fotoBase64 = "";
     let userLat = null;
     let userLng = null;
 
-    // 1. Load Daftar Karyawan dari Google Sheets
     const namaSelect = document.getElementById("nama");
     const divisiInput = document.getElementById("divisi");
 
@@ -102,7 +101,6 @@
     });
     loadKaryawan();
 
-    // 2. Jam Live
     function updateClock() {
       document.getElementById("liveClock").textContent = new Date().toLocaleString("id-ID", {
         weekday: "long", day: "numeric", month: "long", year: "numeric",
@@ -112,7 +110,6 @@
     setInterval(updateClock, 1000);
     updateClock();
 
-    // 3. Kamera Selfie
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
     const preview = document.getElementById("preview");
@@ -146,7 +143,6 @@
       retakeBtn.style.display = "none";
     });
 
-    // 4. Lokasi GPS
     const gpsInfo = document.getElementById("gpsInfo");
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -160,7 +156,6 @@
       );
     }
 
-    // 5. Kirim Absen
     const form = document.getElementById("absenForm");
     const submitBtn = document.getElementById("submitBtn");
     const statusMsg = document.getElementById("statusMsg");

@@ -60,7 +60,6 @@
       <button class="tab-btn" id="tabKaryawanBtn" onclick="switchTab('karyawan')">Kelola Karyawan</button>
     </div>
 
-    <!-- SECTION 1: REKAP ABSEN -->
     <div id="sectionRekap">
       <div class="stats">
         <div class="stat-card">
@@ -107,7 +106,6 @@
       </div>
     </div>
 
-    <!-- SECTION 2: KELOLA KARYAWAN -->
     <div id="sectionKaryawan" class="hidden">
       <div class="card">
         <h3 style="margin:0 0 12px; font-size:16px;">Tambah Karyawan Baru</h3>
@@ -137,7 +135,7 @@
   </div>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwUTRoxNf6UnNGbf_H0lYQvz54b3XVXI79--Gu6zU974d4uYBLsP7UKcofG-9p-TWGd/exec";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbynq1rVqI_awImAX5qy6cCQ76PzQd88bqWC6_JVcl0ML-viOocvOs2uQIVWxA8fWjTj/exec";
 
     let allData = [];
     let filteredData = [];
@@ -231,7 +229,6 @@
       link.click();
     }
 
-    // --- KELOLA KARYAWAN ---
     async function loadKaryawan() {
       const tbody = document.getElementById("karyawanBody");
       tbody.innerHTML = `<tr><td colspan="4" class="empty">Memuat daftar karyawan...</td></tr>`;
