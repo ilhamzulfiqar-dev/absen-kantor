@@ -14,8 +14,7 @@
     h1 { margin: 0 0 4px; font-size: 20px; color: #0f172a; }
     .subtitle { margin: 0; font-size: 13px; color: #64748b; }
     .clock { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; text-align: center; font-weight: 600; font-size: 14px; margin-bottom: 12px; color: #0f172a; }
-    .cuti-link { display: block; width: 100%; padding: 10px; text-align: center; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 8px; font-size: 13px; font-weight: 600; text-decoration: none; margin-bottom: 14px; transition: background 0.2s; }
-    .cuti-link:hover { background: #dbeafe; }
+    .cuti-link { display: block; width: 100%; padding: 10px; text-align: center; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 8px; font-size: 13px; font-weight: 600; text-decoration: none; margin-bottom: 14px; }
     label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 4px; }
     input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; margin-bottom: 12px; }
     button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
@@ -33,7 +32,7 @@
     }
     .modal-overlay.show { display: flex; }
     .modal-box {
-      width: 100%; max-width: 380px; background: #fff;
+      width: 100%; max-width: 390px; background: #fff;
       border-radius: 18px; padding: 26px 22px; text-align: center;
       box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
       animation: popIn 0.22s ease-out;
@@ -48,8 +47,15 @@
       display: flex; align-items: center; justify-content: center;
       font-size: 30px; font-weight: bold; margin: 0 auto 12px;
     }
+    .check-circle.warn { background: #fef3c7; color: #b45309; }
     .modal-box h2 { margin: 0 0 6px; font-size: 19px; color: #0f172a; }
-    .modal-desc { margin: 0 0 14px; font-size: 13px; color: #475569; line-height: 1.5; }
+    .modal-desc { margin: 0 0 12px; font-size: 13px; color: #475569; line-height: 1.5; }
+    .alert-banner {
+      padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      margin-bottom: 14px; display: none; text-align: left;
+    }
+    .alert-banner.warn { display: block; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .alert-banner.info { display: block; background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
     .modal-detail {
       background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
       padding: 12px; text-align: left; font-size: 13px; margin-bottom: 16px;
@@ -66,10 +72,10 @@
     <div class="brand">
       <img src="logo.jpg" alt="Logo BPR XEN">
       <h1>Absen Karyawan BPR Xen</h1>
-      <p class="subtitle">Aktifkan izin Lokasi (GPS) pada browser</p>
+      <p class="subtitle">Minimal absen masuk pukul 07:00 WIB • Target 8 Jam Kerja</p>
     </div>
 
-    <div class="clock" id="liveClock">Memuat waktu...</div>
+    <div class="clock" id="liveClock">Memuat waktu WIB...</div>
 
     <a href="cuti.html" class="cuti-link">
       Tidak masuk hari ini? Ajukan Cuti / Sakit / Izin →
@@ -102,14 +108,16 @@
   <!-- MODAL POPUP KONFIRMASI -->
   <div class="modal-overlay" id="successModal">
     <div class="modal-box">
-      <div class="check-circle">✓</div>
+      <div class="check-circle" id="mIcon">✓</div>
       <h2 id="modalTitle">Absen Berhasil!</h2>
       <p class="modal-desc" id="modalDesc">Data Anda telah tersimpan di sistem.</p>
+      <div class="alert-banner" id="mAlert"></div>
       <div class="modal-detail">
         <div><span>Nama</span><strong id="mNama">-</strong></div>
         <div><span>Divisi</span><strong id="mDivisi">-</strong></div>
         <div><span>Jenis</span><strong id="mJenis">-</strong></div>
-        <div><span>Waktu</span><strong id="mWaktu">-</strong></div>
+        <div><span>Waktu (WIB)</span><strong id="mWaktu">-</strong></div>
+        <div id="mDurasiRow" style="display:none;"><span>Jam Kerja</span><strong id="mDurasi">-</strong></div>
       </div>
       <button type="button" class="btn-close" onclick="tutupModal()">Tutup / Selesai</button>
     </div>
@@ -119,19 +127,40 @@
     const SUPABASE_URL = "https://kptoakrtgptlzkawhbjr.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_oXkykblGwMVQ1c6Rv2UUug_6b_PlnAF";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const TZ = "Asia/Jakarta";
 
     let userLat = null, userLng = null;
 
     const namaSelect = document.getElementById("nama");
     const divisiInput = document.getElementById("divisi");
 
-    async function loadKaryawan() {
-      const { data, error } = await db
-        .from("karyawan")
-        .select("*")
-        .eq("status", "Aktif")
-        .order("nama");
+    // Helper waktu WIB akurat
+    function formatWIB(dateObj) {
+      return new Date(dateObj).toLocaleString("id-ID", {
+        timeZone: TZ,
+        weekday: "long", day: "numeric", month: "long", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit"
+      }) + " WIB";
+    }
 
+    function getTanggalWIB(dateObj) {
+      return new Date(dateObj).toLocaleDateString("en-CA", { timeZone: TZ }); // YYYY-MM-DD
+    }
+
+    function getJamWIB(dateObj) {
+      const h = new Date(dateObj).toLocaleString("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false });
+      return parseInt(h, 10);
+    }
+
+    function formatDurasi(menit) {
+      const absM = Math.max(0, Math.round(menit));
+      const j = Math.floor(absM / 60);
+      const m = absM % 60;
+      return `${j} jam ${m} menit`;
+    }
+
+    async function loadKaryawan() {
+      const { data, error } = await db.from("karyawan").select("*").eq("status", "Aktif").order("nama");
       if (error) { namaSelect.innerHTML = `<option value="">Gagal memuat data</option>`; return; }
       if (!data || !data.length) { namaSelect.innerHTML = `<option value="">Belum ada karyawan aktif</option>`; return; }
       namaSelect.innerHTML = `<option value="">-- Pilih Nama Anda --</option>` +
@@ -145,10 +174,7 @@
     loadKaryawan();
 
     function updateClock() {
-      document.getElementById("liveClock").textContent = new Date().toLocaleString("id-ID", {
-        weekday: "long", day: "numeric", month: "long", year: "numeric",
-        hour: "2-digit", minute: "2-digit", second: "2-digit"
-      });
+      document.getElementById("liveClock").textContent = formatWIB(new Date());
     }
     setInterval(updateClock, 1000);
     updateClock();
@@ -157,8 +183,7 @@
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         pos => {
-          userLat = pos.coords.latitude;
-          userLng = pos.coords.longitude;
+          userLat = pos.coords.latitude; userLng = pos.coords.longitude;
           gpsInfo.textContent = `GPS Terkunci: ${userLat.toFixed(6)}, ${userLng.toFixed(6)}`;
         },
         () => { gpsInfo.textContent = "Gagal mengambil lokasi. Pastikan GPS aktif dan diizinkan."; },
@@ -176,25 +201,75 @@
       e.preventDefault();
       const btn = document.getElementById("submitBtn");
       const msg = document.getElementById("statusMsg");
-      btn.disabled = true; btn.textContent = "Mengirim data..."; msg.style.display = "none";
+      msg.style.display = "none";
 
+      const now = new Date();
       const namaVal = namaSelect.value;
       const divisiVal = divisiInput.value;
       const jenisVal = document.getElementById("jenis").value;
-      const ketVal = document.getElementById("keterangan").value.trim() || "-";
+      let ketVal = document.getElementById("keterangan").value.trim();
+
+      // Aturan 1: Absen Masuk tidak boleh kurang dari jam 07:00 WIB
+      if (jenisVal === "Absen Masuk" && getJamWIB(now) < 7) {
+        msg.textContent = "Absen Masuk belum dibuka. Minimal pukul 07:00 WIB.";
+        msg.className = "status error";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Mengirim data...";
+
+      let alertText = "";
+      let alertType = "";
+      let durasiText = "";
 
       try {
+        // Aturan 2: Jika Absen Pulang, hitung selisih dari Absen Masuk hari ini (Target 9 jam = 8 jam kerja + 1 jam istirahat)
+        if (jenisVal === "Absen Pulang") {
+          const tglHariIni = getTanggalWIB(now);
+          const { data: masukList } = await db
+            .from("absen")
+            .select("created_at")
+            .eq("nama", namaVal)
+            .eq("jenis", "Absen Masuk")
+            .order("created_at", { ascending: false })
+            .limit(10);
+
+          const masukHariIni = (masukList || []).find(r => getTanggalWIB(r.created_at) === tglHariIni);
+
+          if (masukHariIni) {
+            const totalMenitDiKantor = (now - new Date(masukHariIni.created_at)) / 60000;
+            const menitKerja = totalMenitDiKantor - 60; // dikurangi 1 jam istirahat
+            const targetMenitKerja = 8 * 60; // 8 jam kerja (total 9 jam di kantor)
+            durasiText = formatDurasi(menitKerja) + " (dipotong 1 jam istirahat)";
+
+            if (menitKerja < targetMenitKerja) {
+              const kurang = targetMenitKerja - menitKerja;
+              alertType = "warn";
+              alertText = `⚠️ Perhatian: Jam kerja Anda hari ini kurang ${formatDurasi(kurang)} dari target 8 Jam Kerja.`;
+              ketVal = (ketVal ? ketVal + " | " : "") + `Kurang Jam Kerja (${formatDurasi(kurang)})`;
+            } else if (menitKerja > targetMenitKerja) {
+              const lebih = menitKerja - targetMenitKerja;
+              alertType = "info";
+              alertText = `ℹ️ Info: Jam kerja Anda hari ini lebih ${formatDurasi(lebih)} dari target 8 Jam Kerja.`;
+              ketVal = (ketVal ? ketVal + " | " : "") + `Lebih Jam Kerja (+${formatDurasi(lebih)})`;
+            } else {
+              ketVal = (ketVal ? ketVal + " | " : "") + `Tepat 8 Jam Kerja`;
+            }
+          }
+        }
+
         const mapsUrl = (userLat && userLng) ? `https://www.google.com/maps?q=${userLat},${userLng}` : "-";
         const { error: insertErr } = await db.from("absen").insert([{
           nama: namaVal, divisi: divisiVal, jenis: jenisVal,
-          keterangan: ketVal, lokasi: mapsUrl, foto_url: "-"
+          keterangan: ketVal || "-", lokasi: mapsUrl, foto_url: "-"
         }]);
         if (insertErr) throw insertErr;
 
-        const waktuSekarang = new Date().toLocaleString("id-ID", {
-          weekday: "long", day: "numeric", month: "long", year: "numeric",
-          hour: "2-digit", minute: "2-digit", second: "2-digit"
-        });
+        const waktuSekarang = formatWIB(now);
+        const mIcon = document.getElementById("mIcon");
+        const mAlert = document.getElementById("mAlert");
+        const mDurasiRow = document.getElementById("mDurasiRow");
 
         document.getElementById("modalTitle").textContent = `${jenisVal} Berhasil!`;
         document.getElementById("modalDesc").textContent = `Anda sudah ${jenisVal.toLowerCase()} pada ${waktuSekarang}. Data sudah masuk ke sistem.`;
@@ -202,19 +277,36 @@
         document.getElementById("mDivisi").textContent = divisiVal;
         document.getElementById("mJenis").textContent = jenisVal;
         document.getElementById("mWaktu").textContent = waktuSekarang;
-        document.getElementById("successModal").classList.add("show");
 
+        if (durasiText) {
+          mDurasiRow.style.display = "flex";
+          document.getElementById("mDurasi").textContent = durasiText;
+        } else {
+          mDurasiRow.style.display = "none";
+        }
+
+        if (alertText) {
+          mAlert.textContent = alertText;
+          mAlert.className = `alert-banner ${alertType}`;
+          mIcon.className = alertType === "warn" ? "check-circle warn" : "check-circle";
+          mIcon.textContent = alertType === "warn" ? "!" : "✓";
+        } else {
+          mAlert.className = "alert-banner";
+          mIcon.className = "check-circle";
+          mIcon.textContent = "✓";
+        }
+
+        document.getElementById("successModal").classList.add("show");
         document.getElementById("absenForm").reset();
         divisiInput.value = "";
       } catch (err) {
         msg.textContent = "Gagal mengirim: " + err.message;
         msg.className = "status error";
       } finally {
-        btn.disabled = false; btn.textContent = "Kirim Absen";
+        btn.disabled = false;
+        btn.textContent = "Kirim Absen";
       }
     });
   </script>
 </body>
-</html>
-</html>
 </html>
