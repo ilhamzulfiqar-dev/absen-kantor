@@ -54,6 +54,7 @@
     .badge-blue { background: #dbeafe; color: #1e40af; }
     .badge-warn { background: #fef3c7; color: #92400e; }
     .badge-no { background: #fee2e2; color: #991b1b; }
+    .badge-purple { background: #f3e8ff; color: #6b21a8; }
     a.link-btn { color: #2563eb; text-decoration: none; font-weight: 600; }
     .empty { text-align: center; padding: 30px; color: #64748b; }
     .hidden { display: none !important; }
@@ -150,8 +151,13 @@
           <div class="stat-value" id="totalCutiHari">0 hari</div>
           <div class="stat-sub">Pada periode terpilih</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Tidak Absen (Hari Ini)</div>
+        <div class="stat-card warn">
+          <div class="stat-label">Cuti / Sakit / Izin (Hari Ini)</div>
+          <div class="stat-value" id="cutiHariIniJumlah">0 orang</div>
+          <div class="stat-sub" id="cutiHariIniDaftar">-</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-label">Tidak Masuk / Belum Absen (Hari Ini)</div>
           <div class="stat-value" id="tidakMasukJumlah">0 orang</div>
           <div class="stat-sub" id="tidakMasukDaftar">-</div>
         </div>
@@ -179,6 +185,8 @@
             <option value="">Semua Jenis</option>
             <option value="Absen Masuk">Absen Masuk</option>
             <option value="Absen Pulang">Absen Pulang</option>
+            <option value="Cuti / Sakit / Izin">Cuti / Sakit / Izin</option>
+            <option value="Tidak Masuk">Tidak Masuk</option>
           </select>
           <input type="date" id="tanggalFilter" title="Filter per tanggal" onchange="applyFilters()">
           <select id="bulanFilter" onchange="applyFilters()">
@@ -197,7 +205,7 @@
 
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Waktu (WIB)</th><th>Nama</th><th>Divisi</th><th>Jenis</th><th>Keterangan</th><th>Lokasi</th></tr></thead>
+          <thead><tr><th>Waktu / Tanggal (WIB)</th><th>Nama</th><th>Divisi</th><th>Jenis / Status</th><th>Keterangan</th><th>Lokasi</th></tr></thead>
           <tbody id="tableBody"><tr><td colspan="6" class="empty">Memuat...</td></tr></tbody>
         </table>
       </div>
@@ -262,7 +270,6 @@
     let currentUserEmail = "";
     let allAbsen = [], filteredAbsen = [], allKaryawan = [], allPengajuan = [];
 
-    // Perbaikan utama: cegah penambahan +7 jam dua kali
     function parseDbDate(val) {
       if (!val) return new Date();
       if (val instanceof Date) return val;
@@ -286,6 +293,17 @@
       const d1 = new Date(mulai), d2 = new Date(selesai);
       const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
       return diff > 0 ? diff : 1;
+    }
+
+    function rentangTanggal(mulai, selesai) {
+      const hasil = [];
+      const cur = new Date(mulai + "T00:00:00");
+      const end = new Date(selesai + "T00:00:00");
+      while (cur <= end) {
+        hasil.push(cur.toLocaleDateString("en-CA"));
+        cur.setDate(cur.getDate() + 1);
+      }
+      return hasil;
     }
 
     function dalamPeriode(dateStr, periode) {
@@ -384,6 +402,7 @@
 
     function renderAnalitik() {
       const periode = document.getElementById("periodeAnalitik").value;
+      const tglHariIni = getTanggalWIB(new Date());
       const thnSekarang = new Date().getFullYear();
       const stats = {};
       allKaryawan.forEach(k => {
@@ -393,7 +412,7 @@
       const hadirHariIni = new Set();
       allAbsen.forEach(a => {
         if (a.jenis === "Absen Masuk") {
-          if (dalamPeriode(a.created_at, "hari")) hadirHariIni.add(a.nama);
+          if (getTanggalWIB(a.created_at) === tglHariIni) hadirHariIni.add(a.nama);
           if (dalamPeriode(a.created_at, periode) && stats[a.nama]) stats[a.nama].hadir++;
         } else if (a.jenis === "Absen Pulang") {
           if (dalamPeriode(a.created_at, periode) && stats[a.nama] && (a.keterangan || "").includes("Kurang Jam Kerja")) {
@@ -402,8 +421,12 @@
         }
       });
 
+      const cutiHariIniMap = {};
       let totalCutiPeriode = 0;
       allPengajuan.filter(p => p.status === "Disetujui").forEach(p => {
+        if (p.mulai <= tglHariIni && tglHariIni <= p.selesai) {
+          cutiHariIniMap[p.nama] = p.jenis;
+        }
         if (!stats[p.nama]) return;
         const durasi = hitungHari(p.mulai, p.selesai);
         if (p.jenis === "Cuti Tahunan" && new Date(p.mulai).getFullYear() === thnSekarang) stats[p.nama].cutiTahunIni += durasi;
@@ -416,11 +439,16 @@
 
       let topKurang = { nama: "-", kali: 0 }, topSakit = { nama: "-", kali: 0, hari: 0 }, topIzin = { nama: "-", kali: 0, hari: 0 };
       const tidakMasuk = [];
+      const sedangCuti = [];
+
       Object.entries(stats).forEach(([nama, s]) => {
         if (s.kurangKali > topKurang.kali) topKurang = { nama, kali: s.kurangKali };
         if (s.sakitHari > topSakit.hari || (s.sakitHari === topSakit.hari && s.sakitKali > topSakit.kali)) topSakit = { nama, kali: s.sakitKali, hari: s.sakitHari };
         if (s.izinHari > topIzin.hari || (s.izinHari === topIzin.hari && s.izinKali > topIzin.kali)) topIzin = { nama, kali: s.izinKali, hari: s.izinHari };
-        if (s.status === "Aktif" && !hadirHariIni.has(nama)) tidakMasuk.push(nama);
+        if (s.status === "Aktif" && !hadirHariIni.has(nama)) {
+          if (cutiHariIniMap[nama]) sedangCuti.push(`${nama} (${cutiHariIniMap[nama]})`);
+          else tidakMasuk.push(nama);
+        }
       });
 
       document.getElementById("topKurangNama").textContent = topKurang.kali > 0 ? topKurang.nama : "-";
@@ -430,8 +458,12 @@
       document.getElementById("topIzinNama").textContent = topIzin.hari > 0 ? topIzin.nama : "-";
       document.getElementById("topIzinSub").textContent = `${topIzin.kali} kali / ${topIzin.hari} hari`;
       document.getElementById("totalCutiHari").textContent = `${totalCutiPeriode} hari`;
+
+      document.getElementById("cutiHariIniJumlah").textContent = `${sedangCuti.length} orang`;
+      document.getElementById("cutiHariIniDaftar").textContent = sedangCuti.length ? sedangCuti.slice(0, 3).join(", ") + (sedangCuti.length > 3 ? ", dll." : "") : "Tidak ada yang cuti/izin hari ini";
+
       document.getElementById("tidakMasukJumlah").textContent = `${tidakMasuk.length} orang`;
-      document.getElementById("tidakMasukDaftar").textContent = tidakMasuk.length ? tidakMasuk.slice(0, 3).join(", ") + (tidakMasuk.length > 3 ? ", dll." : "") : "Semua karyawan aktif sudah absen";
+      document.getElementById("tidakMasukDaftar").textContent = tidakMasuk.length ? tidakMasuk.slice(0, 3).join(", ") + (tidakMasuk.length > 3 ? ", dll." : "") : "Semua karyawan aktif sudah absen / izin";
 
       const tb = document.getElementById("analitikBody");
       const entries = Object.entries(stats);
@@ -454,37 +486,112 @@
       const select = document.getElementById("tahunFilter"), cur = select.value;
       const tahunSet = new Set([String(new Date().getFullYear())]);
       allAbsen.forEach(i => { const t = getTanggalWIB(i.created_at).slice(0, 4); if (t) tahunSet.add(t); });
+      allPengajuan.forEach(p => { if (p.mulai) tahunSet.add(p.mulai.slice(0, 4)); });
       const sorted = Array.from(tahunSet).sort((a, b) => b - a);
       select.innerHTML = `<option value="">Semua Tahun</option>` + sorted.map(t => `<option value="${t}">${t}</option>`).join("");
       if (cur && sorted.includes(cur)) select.value = cur;
     }
 
+    // Gabungkan data absen + cuti/izin disetujui + tidak masuk (hari ini / tanggal dipilih)
+    function bangunGabunganRekap(tglPilih) {
+      const rows = [];
+      const hadirPerTgl = new Set();
+      const cutiPerTgl = new Set();
+
+      allAbsen.forEach(a => {
+        const tgl = getTanggalWIB(a.created_at);
+        if (a.jenis === "Absen Masuk") hadirPerTgl.add(`${a.nama}|${tgl}`);
+        rows.push({
+          tgl,
+          waktuTampil: formatWIB(a.created_at),
+          isVirtual: false,
+          nama: a.nama,
+          divisi: a.divisi,
+          jenis: a.jenis,
+          kategori: a.jenis,
+          keterangan: a.keterangan || "-",
+          lokasi: a.lokasi || "-",
+          sortKey: a.created_at
+        });
+      });
+
+      allPengajuan.filter(p => p.status === "Disetujui").forEach(p => {
+        rentangTanggal(p.mulai, p.selesai).forEach(tgl => {
+          cutiPerTgl.add(`${p.nama}|${tgl}`);
+          rows.push({
+            tgl,
+            waktuTampil: `${tgl} (Sepanjang Hari)`,
+            isVirtual: true,
+            nama: p.nama,
+            divisi: p.divisi || "-",
+            jenis: p.jenis,
+            kategori: "Cuti / Sakit / Izin",
+            keterangan: `Disetujui • ${p.alasan || "-"}`,
+            lokasi: "-",
+            sortKey: `${tgl}T00:00:00+07:00`
+          });
+        });
+      });
+
+      // Tambahkan flag "Tidak Masuk" otomatis untuk tanggal yang dipilih, atau hari ini
+      const targetTgl = tglPilih || getTanggalWIB(new Date());
+      allKaryawan.filter(k => k.status === "Aktif").forEach(k => {
+        const key = `${k.nama}|${targetTgl}`;
+        if (!hadirPerTgl.has(key) && !cutiPerTgl.has(key)) {
+          rows.push({
+            tgl: targetTgl,
+            waktuTampil: `${targetTgl} (Belum Absen)`,
+            isVirtual: true,
+            nama: k.nama,
+            divisi: k.divisi,
+            jenis: "Tidak Masuk",
+            kategori: "Tidak Masuk",
+            keterangan: "Tanpa Keterangan / Belum Absen",
+            lokasi: "-",
+            sortKey: `${targetTgl}T00:00:01+07:00`
+          });
+        }
+      });
+
+      return rows.sort((a, b) => (a.sortKey < b.sortKey ? 1 : -1));
+    }
+
     function applyFilters() {
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
       const j = document.getElementById("jenisFilter").value;
-      const tglPilih = document.getElementById("tanggalFilter").value; // YYYY-MM-DD
+      const tglPilih = document.getElementById("tanggalFilter").value;
       const bln = document.getElementById("bulanFilter").value;
       const thn = document.getElementById("tahunFilter").value;
 
-      filteredAbsen = allAbsen.filter(i => {
-        const tgl = getTanggalWIB(i.created_at);
-        return (!q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q)) &&
-               (!j || i.jenis === j) &&
-               (!tglPilih || tgl === tglPilih) &&
-               (!bln || tgl.slice(5, 7) === bln) &&
-               (!thn || tgl.slice(0, 4) === thn);
+      const semuaBaris = bangunGabunganRekap(tglPilih);
+
+      filteredAbsen = semuaBaris.filter(i => {
+        const cocokTeks = !q || i.nama.toLowerCase().includes(q) || i.divisi.toLowerCase().includes(q);
+        const cocokJenis = !j || i.kategori === j || i.jenis === j;
+        const cocokTgl = !tglPilih || i.tgl === tglPilih;
+        const cocokBln = !bln || i.tgl.slice(5, 7) === bln;
+        const cocokThn = !thn || i.tgl.slice(0, 4) === thn;
+        return cocokTeks && cocokJenis && cocokTgl && cocokBln && cocokThn;
       });
-      document.getElementById("filterInfo").textContent = `Menampilkan ${filteredAbsen.length} dari ${allAbsen.length} total data absen`;
+
+      document.getElementById("filterInfo").textContent = `Menampilkan ${filteredAbsen.length} baris rekap (termasuk status Cuti/Sakit/Izin & Tidak Masuk)`;
       const tb = document.getElementById("tableBody");
-      if (!filteredAbsen.length) { tb.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada data absen.</td></tr>`; return; }
-      tb.innerHTML = filteredAbsen.map(i => `
+      if (!filteredAbsen.length) { tb.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada data pada filter ini.</td></tr>`; return; }
+
+      tb.innerHTML = filteredAbsen.map(i => {
+        let badgeCls = "badge-blue";
+        if (i.jenis === "Absen Masuk") badgeCls = "badge-ok";
+        else if (i.jenis === "Tidak Masuk") badgeCls = "badge-no";
+        else if (i.kategori === "Cuti / Sakit / Izin") badgeCls = "badge-warn";
+        return `
         <tr>
-          <td>${formatWIB(i.created_at)}</td>
+          <td>${i.waktuTampil}</td>
           <td><strong>${i.nama}</strong></td><td>${i.divisi}</td>
-          <td><span class="badge ${i.jenis === 'Absen Masuk' ? 'badge-ok' : 'badge-blue'}">${i.jenis}</span></td>
+          <td><span class="badge ${badgeCls}">${i.jenis}</span></td>
           <td>${i.keterangan || "-"}</td>
           <td>${i.lokasi && i.lokasi !== "-" ? `<a class="link-btn" href="${i.lokasi}" target="_blank">Maps</a>` : "-"}</td>
-        </tr>`).join("");
+        </tr>`;
+      }).join("");
     }
 
     function csvSafe(v) { return `"${String(v ?? "-").replace(/"/g, '""')}"`; }
@@ -493,12 +600,16 @@
       const tglPilih = document.getElementById("tanggalFilter").value;
       const bln = document.getElementById("bulanFilter").value, thn = document.getElementById("tahunFilter").value;
       const suffix = tglPilih ? `_${tglPilih}` : (thn && bln ? `_${thn}-${bln}` : (thn ? `_${thn}` : (bln ? `_bulan-${bln}` : "_semua")));
-      let csv = "\uFEFFTanggal (WIB),Jam (WIB),Nama Karyawan,Divisi,Jenis Absen,Keterangan,Link Lokasi Maps\n";
+      let csv = "\uFEFFTanggal (WIB),Jam (WIB),Nama Karyawan,Divisi,Jenis / Status,Keterangan,Link Lokasi Maps\n";
       filteredAbsen.forEach(r => {
-        const d = parseDbDate(r.created_at);
+        let tglStr = r.tgl, jamStr = "-";
+        if (!r.isVirtual) {
+          const d = parseDbDate(r.sortKey);
+          tglStr = d.toLocaleDateString("id-ID", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" });
+          jamStr = d.toLocaleTimeString("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        }
         csv += [
-          csvSafe(d.toLocaleDateString("id-ID", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" })),
-          csvSafe(d.toLocaleTimeString("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" })),
+          csvSafe(tglStr), csvSafe(jamStr),
           csvSafe(r.nama), csvSafe(r.divisi), csvSafe(r.jenis), csvSafe(r.keterangan || "-"), csvSafe(r.lokasi || "-")
         ].join(",") + "\n";
       });
