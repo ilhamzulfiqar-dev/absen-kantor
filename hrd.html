@@ -8,7 +8,7 @@
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #f1f5f9; color: #0f172a; padding: 20px; }
-    .container { max-width: 1120px; margin: auto; }
+    .container { max-width: 1200px; margin: auto; }
     .login-wrap { min-height: 85vh; display: flex; align-items: center; justify-content: center; }
     .login-card { background: #fff; padding: 32px 28px; border-radius: 16px; box-shadow: 0 10px 25px rgba(15,23,42,0.08); max-width: 400px; width: 100%; }
     .login-logo { text-align: center; margin-bottom: 10px; }
@@ -27,6 +27,7 @@
     button { padding: 9px 14px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .btn-refresh { background: #2563eb; color: #fff; }
     .btn-export { background: #059669; color: #fff; }
+    .btn-pwd { background: #475569; color: #fff; }
     .btn-logout { background: #64748b; color: #fff; }
     .btn-danger { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; }
     .btn-success { background: #16a34a; color: #fff; padding: 6px 10px; font-size: 12px; }
@@ -43,9 +44,10 @@
     .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 145px; }
     .filter-info { font-size: 12px; color: #64748b; margin-top: 10px; }
     .table-wrap { background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
-    th, td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 820px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
     th { background: #f8fafc; color: #475569; font-weight: 600; }
+    .hist-text { font-size: 11px; color: #475569; line-height: 1.45; max-width: 220px; }
     .badge { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
     .badge-ok { background: #dcfce7; color: #166534; }
     .badge-blue { background: #dbeafe; color: #1e40af; }
@@ -55,6 +57,22 @@
     .empty { text-align: center; padding: 30px; color: #64748b; }
     .hidden { display: none !important; }
     .err-box { margin-top: 12px; padding: 10px; border-radius: 8px; background: #fee2e2; color: #991b1b; font-size: 13px; text-align: center; }
+    .ok-box { margin-top: 12px; padding: 10px; border-radius: 8px; background: #dcfce7; color: #166534; font-size: 13px; text-align: center; }
+
+    /* MODAL UBAH PASSWORD */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 999;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 390px; background: #fff;
+      border-radius: 16px; padding: 24px;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
+    }
+    .modal-box label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin: 10px 0 4px; }
+    .modal-box input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -89,6 +107,7 @@
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn-refresh" onclick="refreshAll()">Muat Ulang Data</button>
         <button class="btn-export" onclick="exportCSV()">Download CSV Absen</button>
+        <button class="btn-pwd" onclick="bukaModalPwd()">Ubah Password</button>
         <button class="btn-logout" onclick="logout()">Keluar</button>
       </div>
     </div>
@@ -139,13 +158,8 @@
         <table>
           <thead>
             <tr>
-              <th>Nama Karyawan</th>
-              <th>Divisi</th>
-              <th>Hadir (Absen Masuk)</th>
-              <th>Cuti Tahunan Terpakai</th>
-              <th>Sisa Cuti Tahunan</th>
-              <th>Sakit</th>
-              <th>Izin / Cuti Lain</th>
+              <th>Nama Karyawan</th><th>Divisi</th><th>Hadir (Absen Masuk)</th>
+              <th>Cuti Tahunan Terpakai</th><th>Sisa Cuti Tahunan</th><th>Sakit</th><th>Izin / Cuti Lain</th>
             </tr>
           </thead>
           <tbody id="analitikBody"><tr><td colspan="7" class="empty">Memuat analitik...</td></tr></tbody>
@@ -203,10 +217,41 @@
     <div id="sectionCuti" class="hidden">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Kode</th><th>Nama</th><th>Jenis</th><th>Tanggal (Durasi)</th><th>Status</th><th>Lampiran</th><th>Aksi Approval</th></tr></thead>
-          <tbody id="cutiBody"><tr><td colspan="7" class="empty">Memuat...</td></tr></tbody>
+          <thead>
+            <tr>
+              <th>Kode</th>
+              <th>Nama</th>
+              <th>Jenis</th>
+              <th>Tanggal (Durasi)</th>
+              <th>Alasan</th>
+              <th>Status</th>
+              <th>Riwayat Approval</th>
+              <th>Lampiran</th>
+              <th>Aksi Approval</th>
+            </tr>
+          </thead>
+          <tbody id="cutiBody"><tr><td colspan="9" class="empty">Memuat...</td></tr></tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL UBAH PASSWORD -->
+  <div class="modal-overlay" id="pwdModal">
+    <div class="modal-box">
+      <h3 style="margin:0 0 6px;">Ubah Password</h3>
+      <p class="subtitle">Masukkan password baru untuk akun Anda (minimal 6 karakter).</p>
+      <form id="pwdForm">
+        <label for="newPwd">Password Baru</label>
+        <input type="password" id="newPwd" minlength="6" placeholder="Minimal 6 karakter" required>
+        <label for="confirmPwd">Ulangi Password Baru</label>
+        <input type="password" id="confirmPwd" minlength="6" placeholder="Ketik ulang password" required>
+        <div style="display:flex; gap:8px; margin-top:16px;">
+          <button type="submit" class="btn-refresh" style="flex:1;" id="savePwdBtn">Simpan</button>
+          <button type="button" class="btn-logout" style="flex:1;" onclick="tutupModalPwd()">Batal</button>
+        </div>
+      </form>
+      <div id="pwdMsg" class="err-box hidden"></div>
     </div>
   </div>
 
@@ -216,6 +261,7 @@
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const KUOTA_TAHUNAN = 12;
 
+    let currentUserEmail = "";
     let allAbsen = [], filteredAbsen = [], allKaryawan = [], allPengajuan = [];
 
     function hitungHari(mulai, selesai) {
@@ -237,6 +283,40 @@
       if (periode === "tahun") return d.getFullYear() === now.getFullYear();
       return true;
     }
+
+    function bukaModalPwd() {
+      document.getElementById("pwdForm").reset();
+      document.getElementById("pwdMsg").classList.add("hidden");
+      document.getElementById("pwdModal").classList.add("show");
+    }
+
+    function tutupModalPwd() {
+      document.getElementById("pwdModal").classList.remove("show");
+    }
+
+    document.getElementById("pwdForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const p1 = document.getElementById("newPwd").value;
+      const p2 = document.getElementById("confirmPwd").value;
+      const msg = document.getElementById("pwdMsg");
+      const btn = document.getElementById("savePwdBtn");
+      msg.className = "err-box hidden";
+
+      if (p1 !== p2) {
+        msg.textContent = "Password dan konfirmasi password tidak sama.";
+        msg.classList.remove("hidden"); return;
+      }
+      btn.disabled = true; btn.textContent = "Menyimpan...";
+      const { error } = await db.auth.updateUser({ password: p1 });
+      btn.disabled = false; btn.textContent = "Simpan";
+      if (error) {
+        msg.textContent = "Gagal mengubah password: " + error.message;
+        msg.classList.remove("hidden"); return;
+      }
+      msg.className = "ok-box";
+      msg.textContent = "Berhasil! Password Anda sudah diperbarui.";
+      setTimeout(() => tutupModalPwd(), 1400);
+    });
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -269,6 +349,7 @@
         errBox.textContent = `Akses ditolak: email (${email}) belum terdaftar di tabel admin_hrd.`;
         errBox.classList.remove("hidden"); return;
       }
+      currentUserEmail = email;
       document.getElementById("userInfo").textContent = `Login sebagai: ${email} (Akses Terverifikasi)`;
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("dashboardView").classList.remove("hidden");
@@ -430,7 +511,7 @@
 
     function renderCuti() {
       const tb = document.getElementById("cutiBody");
-      if (!allPengajuan.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">Belum ada pengajuan.</td></tr>`; return; }
+      if (!allPengajuan.length) { tb.innerHTML = `<tr><td colspan="9" class="empty">Belum ada pengajuan.</td></tr>`; return; }
       tb.innerHTML = allPengajuan.map(p => {
         const b = p.status === "Disetujui" ? "badge-ok" : (p.status.includes("Ditolak") ? "badge-no" : "badge-warn");
         const durasi = hitungHari(p.mulai, p.selesai);
@@ -442,17 +523,26 @@
           aksi = `<button class="btn-success" onclick="updateCuti(${p.id}, 'Disetujui', 'App 2 Setuju')">Setuju 2</button> <button class="btn-danger" onclick="updateCuti(${p.id}, 'Ditolak (App 2)', 'App 2 Tolak')">Tolak</button>`;
         }
         return `<tr>
-          <td>${p.kode}</td><td><strong>${p.nama}</strong></td><td>${p.jenis}</td>
+          <td>${p.kode}</td>
+          <td><strong>${p.nama}</strong></td>
+          <td>${p.jenis}</td>
           <td>${p.mulai} s/d ${p.selesai} <strong>(${durasi} hr)</strong></td>
+          <td>${p.alasan || "-"}</td>
           <td><span class="badge ${b}">${p.status}</span></td>
-          <td>${p.lampiran_url !== "-" ? `<a class="link-btn" href="${p.lampiran_url}" target="_blank">Lihat</a>` : "-"}</td>
+          <td class="hist-text">${(p.riwayat || "-").replace(/\n/g, "<br>")}</td>
+          <td>${p.lampiran_url && p.lampiran_url !== "-" ? `<a class="link-btn" href="${p.lampiran_url}" target="_blank">Lihat</a>` : "-"}</td>
           <td>${aksi}</td>
         </tr>`;
       }).join("");
     }
 
     async function updateCuti(id, status, log) {
-      await db.from("pengajuan").update({ status, riwayat: log + " (" + new Date().toLocaleString("id-ID") + ")" }).eq("id", id);
+      const item = allPengajuan.find(x => x.id === id);
+      const riwayatLama = item && item.riwayat ? item.riwayat : "";
+      const entriBaru = `${log} oleh ${currentUserEmail} (${new Date().toLocaleString("id-ID")})`;
+      const riwayatGabung = riwayatLama ? `${riwayatLama}\n→ ${entriBaru}` : entriBaru;
+
+      await db.from("pengajuan").update({ status, riwayat: riwayatGabung }).eq("id", id);
       refreshAll();
     }
 

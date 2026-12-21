@@ -24,13 +24,47 @@
     .btn-submit { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
     .btn-submit:disabled { background: #94a3b8; }
     .status { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 13px; display: none; text-align: center; }
-    .status.success { display: block; background: #dcfce7; color: #166534; }
     .status.error { display: block; background: #fee2e2; color: #991b1b; }
     .hidden { display: none; }
     .req-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 12px; background: #f8fafc; }
     .badge { padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .b-wait { background: #fef3c7; color: #92400e; } .b-ok { background: #dcfce7; color: #166534; } .b-no { background: #fee2e2; color: #991b1b; }
     .empty { text-align: center; padding: 24px; color: #64748b; font-size: 13px; }
+
+    /* POPUP KONFIRMASI */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 999;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 390px; background: #fff;
+      border-radius: 18px; padding: 26px 22px; text-align: center;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
+      animation: popIn 0.22s ease-out;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.92); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .check-circle {
+      width: 58px; height: 58px; border-radius: 50%;
+      background: #dcfce7; color: #16a34a;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 30px; font-weight: bold; margin: 0 auto 12px;
+    }
+    .modal-box h2 { margin: 0 0 6px; font-size: 19px; color: #0f172a; }
+    .modal-desc { margin: 0 0 14px; font-size: 13px; color: #475569; line-height: 1.5; }
+    .modal-detail {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+      padding: 12px; text-align: left; font-size: 13px; margin-bottom: 16px;
+    }
+    .modal-detail div { margin-bottom: 6px; display: flex; justify-content: space-between; gap: 10px; }
+    .modal-detail div:last-child { margin-bottom: 0; }
+    .modal-detail span { color: #64748b; }
+    .modal-detail strong { color: #0f172a; text-align: right; }
+    .btn-close { background: #0f172a; color: #fff; padding: 11px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; width: 100%; }
   </style>
 </head>
 <body>
@@ -93,6 +127,23 @@
     </div>
   </div>
 
+  <!-- MODAL POPUP KONFIRMASI PENGAJUAN -->
+  <div class="modal-overlay" id="successModal">
+    <div class="modal-box">
+      <div class="check-circle">✓</div>
+      <h2>Pengajuan Terkirim!</h2>
+      <p class="modal-desc">Pengajuan cuti/izin Anda sudah masuk ke sistem dan menunggu persetujuan HRD.</p>
+      <div class="modal-detail">
+        <div><span>Kode</span><strong id="mKode">-</strong></div>
+        <div><span>Nama</span><strong id="mNama">-</strong></div>
+        <div><span>Jenis</span><strong id="mJenis">-</strong></div>
+        <div><span>Tanggal</span><strong id="mTanggal">-</strong></div>
+        <div><span>Alasan</span><strong id="mAlasan">-</strong></div>
+      </div>
+      <button type="button" class="btn-close" onclick="tutupModal()">Tutup / Selesai</button>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = "https://kptoakrtgptlzkawhbjr.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_oXkykblGwMVQ1c6Rv2UUug_6b_PlnAF";
@@ -107,6 +158,10 @@
       const d1 = new Date(mulai), d2 = new Date(selesai);
       const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
       return diff > 0 ? diff : 1;
+    }
+
+    function tutupModal() {
+      document.getElementById("successModal").classList.remove("show");
     }
 
     async function cekSisaCuti(nama) {
@@ -149,6 +204,15 @@
       e.preventDefault();
       const btn = document.getElementById("submitBtn"), msg = document.getElementById("statusMsg");
       btn.disabled = true; btn.textContent = "Mengirim..."; msg.style.display = "none";
+
+      const namaVal = namaSelect.value;
+      const divisiVal = document.getElementById("divisi").value;
+      const jenisVal = document.getElementById("jenis").value;
+      const mulaiVal = document.getElementById("mulai").value;
+      const selesaiVal = document.getElementById("selesai").value;
+      const alasanVal = document.getElementById("alasan").value.trim();
+      const durasi = hitungHari(mulaiVal, selesaiVal);
+
       try {
         let lampiranUrl = "-";
         const file = document.getElementById("lampiran").files[0];
@@ -160,15 +224,20 @@
         }
         const kode = "IZN-" + Date.now().toString().slice(-6);
         const { error } = await db.from("pengajuan").insert([{
-          kode, nama: namaSelect.value, divisi: document.getElementById("divisi").value,
-          jenis: document.getElementById("jenis").value, mulai: document.getElementById("mulai").value,
-          selesai: document.getElementById("selesai").value, alasan: document.getElementById("alasan").value.trim(),
+          kode, nama: namaVal, divisi: divisiVal, jenis: jenisVal,
+          mulai: mulaiVal, selesai: selesaiVal, alasan: alasanVal,
           status: "Menunggu Approval 1", butuh_app2: document.getElementById("butuhApp2").checked,
-          riwayat: "Diajukan (" + new Date().toLocaleString("id-ID") + ")", lampiran_url: lampiranUrl
+          riwayat: `Diajukan (${new Date().toLocaleString("id-ID")})`, lampiran_url: lampiranUrl
         }]);
         if (error) throw error;
-        msg.textContent = "Berhasil dikirim! Pantau di tab Status Approval Saya.";
-        msg.className = "status success";
+
+        document.getElementById("mKode").textContent = kode;
+        document.getElementById("mNama").textContent = namaVal;
+        document.getElementById("mJenis").textContent = jenisVal;
+        document.getElementById("mTanggal").textContent = `${mulaiVal} s/d ${selesaiVal} (${durasi} hr)`;
+        document.getElementById("mAlasan").textContent = alasanVal;
+        document.getElementById("successModal").classList.add("show");
+
         document.getElementById("cutiForm").reset();
         document.getElementById("divisi").value = "";
         quotaBox.style.display = "none";
@@ -189,7 +258,8 @@
         return `<div class="req-card">
           <div style="display:flex; justify-content:space-between; margin-bottom:4px;"><strong>${p.kode}</strong><span class="badge ${b}">${p.status}</span></div>
           <div>${p.jenis} • <strong>${durasi} hari</strong> (${p.mulai} s/d ${p.selesai})</div>
-          <div style="font-size:12px; color:#64748b; margin-top:4px;">${p.alasan} • ${p.riwayat}</div>
+          <div style="font-size:12px; color:#334155; margin-top:4px;"><strong>Alasan:</strong> ${p.alasan || "-"}</div>
+          <div style="font-size:11px; color:#64748b; margin-top:4px;">${p.riwayat || "-"}</div>
         </div>`;
       }).join("");
     }
