@@ -235,8 +235,8 @@
             r => r.jenis === "Absen Masuk" && getTanggalWIB(r.created_at) === tglHariIni
           );
           if (masukHariIni) {
-            const totalMenitDiKantor = (now - parseDbDate(masukHariIni.created_at)) / 60000;
-            const menitKerja = totalMenitDiKantor - 60; // potong 1 jam istirahat
+            const totalMenitDiKantor = Math.max(0, (now - parseDbDate(masukHariIni.created_at)) / 60000);
+            const menitKerja = Math.max(0, totalMenitDiKantor - 60); // potong 1 jam istirahat, tidak boleh minus
             const targetMenitKerja = 8 * 60; // 8 jam kerja (9 jam di kantor)
             durasiText = formatDurasi(menitKerja) + " (dipotong 1 jam istirahat)";
 

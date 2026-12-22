@@ -42,7 +42,7 @@
     .stat-value { font-size: 17px; font-weight: 700; color: #0f172a; }
     .stat-sub { font-size: 12px; color: #64748b; margin-top: 4px; }
     .filters, .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .filters input, .filters select, .form-row input { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 140px; }
+    .filters input, .filters select, .form-row input, .form-row select { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 140px; }
     .filter-info { font-size: 12px; color: #64748b; margin-top: 10px; }
     .table-wrap { background: #fff; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 820px; }
@@ -116,18 +116,22 @@
       <button class="tab-btn" id="tabRekapBtn" onclick="switchTab('rekap')">Rekap Absen</button>
       <button class="tab-btn" id="tabKaryawanBtn" onclick="switchTab('karyawan')">Kelola Karyawan</button>
       <button class="tab-btn" id="tabCutiBtn" onclick="switchTab('cuti')">Approval Cuti / Izin</button>
+      <button class="tab-btn" id="tabLiburBtn" onclick="switchTab('libur')">Hari Libur</button>
     </div>
 
     <div id="sectionAnalitik">
-      <div class="card filters">
-        <label style="font-size:13px; font-weight:600; color:#334155;">Periode Analitik:</label>
-        <select id="periodeAnalitik" onchange="renderAnalitik()" style="max-width:240px;">
-          <option value="tahun">Tahun Ini</option>
-          <option value="bulan">Bulan Ini</option>
-          <option value="minggu">7 Hari Terakhir (Minggu Ini)</option>
-          <option value="hari">Hari Ini</option>
-          <option value="semua">Semua Waktu</option>
-        </select>
+      <div class="card filters" style="justify-content: space-between;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <label style="font-size:13px; font-weight:600; color:#334155;">Periode Analitik:</label>
+          <select id="periodeAnalitik" onchange="renderAnalitik()" style="max-width:240px;">
+            <option value="tahun">Tahun Ini</option>
+            <option value="bulan">Bulan Ini</option>
+            <option value="minggu">7 Hari Terakhir (Minggu Ini)</option>
+            <option value="hari">Hari Ini</option>
+            <option value="semua">Semua Waktu</option>
+          </select>
+        </div>
+        <button class="btn-export" onclick="exportAnalitikExcel()">Download Excel Analitik</button>
       </div>
 
       <div class="stats-grid">
@@ -187,6 +191,7 @@
             <option value="Absen Pulang">Absen Pulang</option>
             <option value="Cuti / Sakit / Izin">Cuti / Sakit / Izin</option>
             <option value="Tidak Masuk">Tidak Masuk</option>
+            <option value="Hari Libur">Hari Libur</option>
           </select>
           <input type="date" id="tanggalFilter" title="Filter per tanggal" onchange="applyFilters()">
           <select id="bulanFilter" onchange="applyFilters()">
@@ -240,6 +245,27 @@
         </table>
       </div>
     </div>
+
+    <div id="sectionLibur" class="hidden">
+      <div class="card">
+        <form id="addLiburForm" class="form-row">
+          <input type="date" id="liburTanggal" required>
+          <input type="text" id="liburKet" placeholder="Contoh: Libur HUT BPR Xen / Idul Fitri" required>
+          <select id="liburJenis">
+            <option value="Libur Nasional">Libur Nasional</option>
+            <option value="Libur BPR Xen">Libur Khusus BPR Xen</option>
+          </select>
+          <button type="submit" class="btn-export">+ Tambah Hari Libur</button>
+        </form>
+        <div class="filter-info">Hari <strong>Sabtu & Minggu</strong> otomatis dianggap libur oleh sistem (tidak perlu ditambahkan manual).</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tanggal</th><th>Keterangan</th><th>Jenis Libur</th><th>Aksi</th></tr></thead>
+          <tbody id="liburBody"><tr><td colspan="4" class="empty">Memuat...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
   <div class="modal-overlay" id="pwdModal">
@@ -268,7 +294,8 @@
     const TZ = "Asia/Jakarta";
 
     let currentUserEmail = "";
-    let allAbsen = [], filteredAbsen = [], allKaryawan = [], allPengajuan = [];
+    let allAbsen = [], filteredAbsen = [], allKaryawan = [], allPengajuan = [], allLibur = [];
+    let latestAnalitikRows = [], latestAnalitikRingkasan = {};
 
     function parseDbDate(val) {
       if (!val) return new Date();
@@ -320,6 +347,17 @@
         return diffDays >= 0 && diffDays <= 6;
       }
       return true;
+    }
+
+    // Cek Sabtu, Minggu, atau terdaftar di tabel hari_libur
+    function cekHariLibur(tglStr) {
+      const d = new Date(tglStr + "T00:00:00");
+      const day = d.getDay(); // 0 = Minggu, 6 = Sabtu
+      if (day === 0) return { libur: true, label: "Libur Akhir Pekan (Minggu)" };
+      if (day === 6) return { libur: true, label: "Libur Akhir Pekan (Sabtu)" };
+      const found = allLibur.find(l => l.tanggal === tglStr);
+      if (found) return { libur: true, label: `${found.jenis}: ${found.keterangan}` };
+      return { libur: false, label: "" };
     }
 
     function bukaModalPwd() {
@@ -382,7 +420,7 @@
     }
 
     function switchTab(t) {
-      ["Analitik", "Rekap", "Karyawan", "Cuti"].forEach(n => {
+      ["Analitik", "Rekap", "Karyawan", "Cuti", "Libur"].forEach(n => {
         const key = n.toLowerCase();
         document.getElementById("section" + n).classList.toggle("hidden", key !== t);
         document.getElementById("tab" + n + "Btn").classList.toggle("active", key === t);
@@ -391,19 +429,22 @@
     }
 
     async function refreshAll() {
-      const [absRes, karRes, penRes] = await Promise.all([
+      const [absRes, karRes, penRes, libRes] = await Promise.all([
         db.from("absen").select("*").order("created_at", { ascending: false }),
         db.from("karyawan").select("*").order("nama"),
-        db.from("pengajuan").select("*").order("created_at", { ascending: false })
+        db.from("pengajuan").select("*").order("created_at", { ascending: false }),
+        db.from("hari_libur").select("*").order("tanggal", { ascending: true })
       ]);
-      allAbsen = absRes.data || []; allKaryawan = karRes.data || []; allPengajuan = penRes.data || [];
-      isiPilihanTahun(); applyFilters(); renderKaryawan(); renderCuti(); renderAnalitik();
+      allAbsen = absRes.data || []; allKaryawan = karRes.data || [];
+      allPengajuan = penRes.data || []; allLibur = libRes.data || [];
+      isiPilihanTahun(); applyFilters(); renderKaryawan(); renderCuti(); renderLibur(); renderAnalitik();
     }
 
     function renderAnalitik() {
       const periode = document.getElementById("periodeAnalitik").value;
       const tglHariIni = getTanggalWIB(new Date());
       const thnSekarang = new Date().getFullYear();
+      const infoLiburHariIni = cekHariLibur(tglHariIni);
       const stats = {};
       allKaryawan.forEach(k => {
         stats[k.nama] = { divisi: k.divisi, status: k.status, hadir: 0, kurangKali: 0, cutiTahunIni: 0, cutiPeriode: 0, sakitKali: 0, sakitHari: 0, izinKali: 0, izinHari: 0 };
@@ -445,7 +486,7 @@
         if (s.kurangKali > topKurang.kali) topKurang = { nama, kali: s.kurangKali };
         if (s.sakitHari > topSakit.hari || (s.sakitHari === topSakit.hari && s.sakitKali > topSakit.kali)) topSakit = { nama, kali: s.sakitKali, hari: s.sakitHari };
         if (s.izinHari > topIzin.hari || (s.izinHari === topIzin.hari && s.izinKali > topIzin.kali)) topIzin = { nama, kali: s.izinKali, hari: s.izinHari };
-        if (s.status === "Aktif" && !hadirHariIni.has(nama)) {
+        if (s.status === "Aktif" && !hadirHariIni.has(nama) && !infoLiburHariIni.libur) {
           if (cutiHariIniMap[nama]) sedangCuti.push(`${nama} (${cutiHariIniMap[nama]})`);
           else tidakMasuk.push(nama);
         }
@@ -462,12 +503,18 @@
       document.getElementById("cutiHariIniJumlah").textContent = `${sedangCuti.length} orang`;
       document.getElementById("cutiHariIniDaftar").textContent = sedangCuti.length ? sedangCuti.slice(0, 3).join(", ") + (sedangCuti.length > 3 ? ", dll." : "") : "Tidak ada yang cuti/izin hari ini";
 
-      document.getElementById("tidakMasukJumlah").textContent = `${tidakMasuk.length} orang`;
-      document.getElementById("tidakMasukDaftar").textContent = tidakMasuk.length ? tidakMasuk.slice(0, 3).join(", ") + (tidakMasuk.length > 3 ? ", dll." : "") : "Semua karyawan aktif sudah absen / izin";
+      document.getElementById("tidakMasukJumlah").textContent = infoLiburHariIni.libur ? "Libur" : `${tidakMasuk.length} orang`;
+      document.getElementById("tidakMasukDaftar").textContent = infoLiburHariIni.libur
+        ? infoLiburHariIni.label
+        : (tidakMasuk.length ? tidakMasuk.slice(0, 3).join(", ") + (tidakMasuk.length > 3 ? ", dll." : "") : "Semua karyawan aktif sudah absen / izin");
 
       const tb = document.getElementById("analitikBody");
       const entries = Object.entries(stats);
-      if (!entries.length) { tb.innerHTML = `<tr><td colspan="8" class="empty">Belum ada data karyawan.</td></tr>`; return; }
+      if (!entries.length) {
+        tb.innerHTML = `<tr><td colspan="8" class="empty">Belum ada data karyawan.</td></tr>`;
+        latestAnalitikRows = [];
+        return;
+      }
       tb.innerHTML = entries.map(([nama, s]) => {
         const sisa = Math.max(0, KUOTA_TAHUNAN - s.cutiTahunIni);
         const badgeSisa = sisa <= 2 ? "badge-no" : (sisa <= 5 ? "badge-warn" : "badge-ok");
@@ -480,6 +527,30 @@
           <td>${s.sakitKali} kali (${s.sakitHari} hr)</td><td>${s.izinKali} kali (${s.izinHari} hr)</td>
         </tr>`;
       }).join("");
+
+      latestAnalitikRingkasan = {
+        periodeLabel: document.getElementById("periodeAnalitik").options[document.getElementById("periodeAnalitik").selectedIndex].text,
+        topKurang: `${document.getElementById("topKurangNama").textContent} (${document.getElementById("topKurangSub").textContent})`,
+        topSakit: `${document.getElementById("topSakitNama").textContent} (${document.getElementById("topSakitSub").textContent})`,
+        topIzin: `${document.getElementById("topIzinNama").textContent} (${document.getElementById("topIzinSub").textContent})`,
+        totalCuti: document.getElementById("totalCutiHari").textContent,
+        cutiHariIni: `${document.getElementById("cutiHariIniJumlah").textContent} - ${document.getElementById("cutiHariIniDaftar").textContent}`,
+        tidakMasuk: `${document.getElementById("tidakMasukJumlah").textContent} - ${document.getElementById("tidakMasukDaftar").textContent}`
+      };
+      latestAnalitikRows = entries.map(([nama, s]) => ({
+        nama,
+        divisi: s.divisi,
+        status: s.status,
+        hadir: s.hadir,
+        kurangKali: s.kurangKali,
+        cutiPeriode: s.cutiPeriode,
+        cutiTahunIni: s.cutiTahunIni,
+        sisaCuti: Math.max(0, KUOTA_TAHUNAN - s.cutiTahunIni),
+        sakitKali: s.sakitKali,
+        sakitHari: s.sakitHari,
+        izinKali: s.izinKali,
+        izinHari: s.izinHari
+      }));
     }
 
     function isiPilihanTahun() {
@@ -492,7 +563,6 @@
       if (cur && sorted.includes(cur)) select.value = cur;
     }
 
-    // Gabungkan data absen + cuti/izin disetujui + tidak masuk (hari ini / tanggal dipilih)
     function bangunGabunganRekap(tglPilih) {
       const rows = [];
       const hadirPerTgl = new Set();
@@ -533,25 +603,40 @@
         });
       });
 
-      // Tambahkan flag "Tidak Masuk" otomatis untuk tanggal yang dipilih, atau hari ini
       const targetTgl = tglPilih || getTanggalWIB(new Date());
-      allKaryawan.filter(k => k.status === "Aktif").forEach(k => {
-        const key = `${k.nama}|${targetTgl}`;
-        if (!hadirPerTgl.has(key) && !cutiPerTgl.has(key)) {
-          rows.push({
-            tgl: targetTgl,
-            waktuTampil: `${targetTgl} (Belum Absen)`,
-            isVirtual: true,
-            nama: k.nama,
-            divisi: k.divisi,
-            jenis: "Tidak Masuk",
-            kategori: "Tidak Masuk",
-            keterangan: "Tanpa Keterangan / Belum Absen",
-            lokasi: "-",
-            sortKey: `${targetTgl}T00:00:01+07:00`
-          });
-        }
-      });
+      const infoLiburTarget = cekHariLibur(targetTgl);
+      if (infoLiburTarget.libur) {
+        rows.push({
+          tgl: targetTgl,
+          waktuTampil: `${targetTgl} (Libur)`,
+          isVirtual: true,
+          nama: "-",
+          divisi: "-",
+          jenis: "Hari Libur",
+          kategori: "Hari Libur",
+          keterangan: infoLiburTarget.label,
+          lokasi: "-",
+          sortKey: `${targetTgl}T00:00:01+07:00`
+        });
+      } else {
+        allKaryawan.filter(k => k.status === "Aktif").forEach(k => {
+          const key = `${k.nama}|${targetTgl}`;
+          if (!hadirPerTgl.has(key) && !cutiPerTgl.has(key)) {
+            rows.push({
+              tgl: targetTgl,
+              waktuTampil: `${targetTgl} (Belum Absen)`,
+              isVirtual: true,
+              nama: k.nama,
+              divisi: k.divisi,
+              jenis: "Tidak Masuk",
+              kategori: "Tidak Masuk",
+              keterangan: "Tanpa Keterangan / Belum Absen",
+              lokasi: "-",
+              sortKey: `${targetTgl}T00:00:01+07:00`
+            });
+          }
+        });
+      }
 
       return rows.sort((a, b) => (a.sortKey < b.sortKey ? 1 : -1));
     }
@@ -574,7 +659,7 @@
         return cocokTeks && cocokJenis && cocokTgl && cocokBln && cocokThn;
       });
 
-      document.getElementById("filterInfo").textContent = `Menampilkan ${filteredAbsen.length} baris rekap (termasuk status Cuti/Sakit/Izin & Tidak Masuk)`;
+      document.getElementById("filterInfo").textContent = `Menampilkan ${filteredAbsen.length} baris rekap (termasuk status Cuti/Sakit/Izin, Tidak Masuk & Hari Libur)`;
       const tb = document.getElementById("tableBody");
       if (!filteredAbsen.length) { tb.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada data pada filter ini.</td></tr>`; return; }
 
@@ -582,6 +667,7 @@
         let badgeCls = "badge-blue";
         if (i.jenis === "Absen Masuk") badgeCls = "badge-ok";
         else if (i.jenis === "Tidak Masuk") badgeCls = "badge-no";
+        else if (i.jenis === "Hari Libur") badgeCls = "badge-purple";
         else if (i.kategori === "Cuti / Sakit / Izin") badgeCls = "badge-warn";
         return `
         <tr>
@@ -616,6 +702,51 @@
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
       a.download = `rekap-absen${suffix}.csv`; a.click();
+    }
+
+    function exportAnalitikExcel() {
+      if (!latestAnalitikRows.length) return alert("Belum ada data analitik untuk di-download.");
+      const periodeVal = document.getElementById("periodeAnalitik").value;
+      const tglExport = formatWIB(new Date());
+      const r = latestAnalitikRingkasan;
+
+      let csv = "\uFEFF";
+      csv += `${csvSafe("LAPORAN ANALITIK & SISA CUTI - BPR XEN")}\n`;
+      csv += `${csvSafe("Periode Analitik")},${csvSafe(r.periodeLabel)}\n`;
+      csv += `${csvSafe("Waktu Tarikan (WIB)")},${csvSafe(tglExport)}\n\n`;
+
+      csv += `${csvSafe("RINGKASAN")},${csvSafe("HASIL")}\n`;
+      csv += `${csvSafe("Paling Sering Kurang Jam Kerja")},${csvSafe(r.topKurang)}\n`;
+      csv += `${csvSafe("Paling Sering Sakit")},${csvSafe(r.topSakit)}\n`;
+      csv += `${csvSafe("Paling Sering Izin")},${csvSafe(r.topIzin)}\n`;
+      csv += `${csvSafe("Total Cuti Tahunan Disetujui")},${csvSafe(r.totalCuti)}\n`;
+      csv += `${csvSafe("Cuti / Sakit / Izin (Hari Ini)")},${csvSafe(r.cutiHariIni)}\n`;
+      csv += `${csvSafe("Tidak Masuk / Belum Absen (Hari Ini)")},${csvSafe(r.tidakMasuk)}\n\n`;
+
+      csv += [
+        "Nama Karyawan", "Divisi", "Status",
+        "Hadir (kali)", "Kurang Jam Kerja (kali)",
+        "Cuti Tahunan Terpakai Periode (hari)",
+        "Total Cuti Tahunan Tahun Ini (hari)",
+        "Sisa Cuti Tahunan (dari 12 hari)",
+        "Sakit (kali)", "Sakit (hari)",
+        "Izin / Cuti Lain (kali)", "Izin / Cuti Lain (hari)"
+      ].map(csvSafe).join(",") + "\n";
+
+      latestAnalitikRows.forEach(item => {
+        csv += [
+          csvSafe(item.nama), csvSafe(item.divisi), csvSafe(item.status),
+          csvSafe(item.hadir), csvSafe(item.kurangKali), csvSafe(item.cutiPeriode),
+          csvSafe(item.cutiTahunIni), csvSafe(item.sisaCuti),
+          csvSafe(item.sakitKali), csvSafe(item.sakitHari),
+          csvSafe(item.izinKali), csvSafe(item.izinHari)
+        ].join(",") + "\n";
+      });
+
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = `analitik-sisa-cuti_${periodeVal}_${getTanggalWIB(new Date())}.csv`;
+      a.click();
     }
 
     function renderKaryawan() {
@@ -672,6 +803,34 @@
       const entriBaru = `${log} oleh ${currentUserEmail} (${formatWIB(new Date())})`;
       const riwayatGabung = riwayatLama ? `${riwayatLama}\n→ ${entriBaru}` : entriBaru;
       await db.from("pengajuan").update({ status, riwayat: riwayatGabung }).eq("id", id);
+      refreshAll();
+    }
+
+    function renderLibur() {
+      const tb = document.getElementById("liburBody");
+      if (!allLibur.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Belum ada tanggal libur ditambahkan.</td></tr>`; return; }
+      tb.innerHTML = allLibur.map(l => `
+        <tr>
+          <td><strong>${l.tanggal}</strong></td>
+          <td>${l.keterangan}</td>
+          <td><span class="badge ${l.jenis === 'Libur Nasional' ? 'badge-blue' : 'badge-purple'}">${l.jenis}</span></td>
+          <td><button class="btn-danger" onclick="hapusLibur(${l.id})">Hapus</button></td>
+        </tr>`).join("");
+    }
+
+    document.getElementById("addLiburForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await db.from("hari_libur").insert([{
+        tanggal: document.getElementById("liburTanggal").value,
+        keterangan: document.getElementById("liburKet").value.trim(),
+        jenis: document.getElementById("liburJenis").value
+      }]);
+      document.getElementById("addLiburForm").reset();
+      refreshAll();
+    });
+
+    async function hapusLibur(id) {
+      await db.from("hari_libur").delete().eq("id", id);
       refreshAll();
     }
 
