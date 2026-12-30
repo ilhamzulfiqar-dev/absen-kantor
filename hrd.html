@@ -173,7 +173,7 @@
             <tr>
               <th>Nama Karyawan</th><th>Divisi</th><th>Hadir</th>
               <th>Kurang Jam Kerja</th><th>Cuti Tahunan Terpakai</th>
-              <th>Sisa Cuti Tahunan</th><th>Sakit</th><th>Izin / Cuti Lain</th>
+              <th>Sisa Cuti Tahunan</th><th>Sisa WFH</th><th>Sakit</th><th>Izin / Cuti Lain</th>
             </tr>
           </thead>
           <tbody id="analitikBody"><tr><td colspan="8" class="empty">Memuat analitik...</td></tr></tbody>
@@ -291,6 +291,7 @@
     const SUPABASE_ANON_KEY = "sb_publishable_oXkykblGwMVQ1c6Rv2UUug_6b_PlnAF";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const KUOTA_TAHUNAN = 12;
+    const KUOTA_WFH = 5;
     const TZ = "Asia/Jakarta";
 
     let currentUserEmail = "";
@@ -471,6 +472,7 @@
         if (!stats[p.nama]) return;
         const durasi = hitungHari(p.mulai, p.selesai);
         if (p.jenis === "Cuti Tahunan" && new Date(p.mulai).getFullYear() === thnSekarang) stats[p.nama].cutiTahunIni += durasi;
+        if (p.jenis === "WFH" && new Date(p.mulai).getFullYear() === thnSekarang) stats[p.nama].wfhTahunIni = (stats[p.nama].wfhTahunIni || 0) + durasi;
         if (dalamPeriode(p.mulai, periode)) {
           if (p.jenis === "Cuti Tahunan") { stats[p.nama].cutiPeriode += durasi; totalCutiPeriode += durasi; }
           else if (p.jenis.toLowerCase().includes("sakit")) { stats[p.nama].sakitKali++; stats[p.nama].sakitHari += durasi; }
@@ -517,6 +519,7 @@
       }
       tb.innerHTML = entries.map(([nama, s]) => {
         const sisa = Math.max(0, KUOTA_TAHUNAN - s.cutiTahunIni);
+        const sisaWfh = Math.max(0, KUOTA_WFH - (s.wfhTahunIni || 0));
         const badgeSisa = sisa <= 2 ? "badge-no" : (sisa <= 5 ? "badge-warn" : "badge-ok");
         const badgeKurang = s.kurangKali > 0 ? "badge-no" : "badge-ok";
         return `<tr>
@@ -524,6 +527,7 @@
           <td><span class="badge ${badgeKurang}">${s.kurangKali} kali</span></td>
           <td>${s.cutiPeriode} hari</td>
           <td><span class="badge ${badgeSisa}">${sisa} / ${KUOTA_TAHUNAN} hari</span></td>
+          <td><span class="badge badge-blue">${sisaWfh} / ${KUOTA_WFH} hari</span></td>
           <td>${s.sakitKali} kali (${s.sakitHari} hr)</td><td>${s.izinKali} kali (${s.izinHari} hr)</td>
         </tr>`;
       }).join("");
