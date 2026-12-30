@@ -20,7 +20,7 @@
     button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
     .btn-submit { background: #16a34a; color: #fff; }
     .btn-submit:disabled { background: #94a3b8; cursor: not-allowed; }
-    .info-gps { font-size: 12px; color: #475569; margin-bottom: 14px; background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; }
+    .info-box { font-size: 12px; color: #475569; margin-bottom: 10px; background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; }
     .status { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 13px; display: none; text-align: center; }
     .status.error { display: block; background: #fee2e2; color: #991b1b; }
 
@@ -74,10 +74,11 @@
     <div class="clock" id="liveClock">Memuat waktu WIB...</div>
 
     <a href="cuti.html" class="cuti-link">
-      Tidak masuk hari ini? Ajukan Cuti / Sakit / Izin →
+      Ajukan Cuti / WFH / Sakit / Izin →
     </a>
 
-    <div class="info-gps" id="gpsInfo">Mencari lokasi GPS...</div>
+    <div class="info-box" id="gpsInfo">Mencari lokasi GPS...</div>
+    <div class="info-box" id="deviceInfo" style="margin-bottom:14px;">Mendeteksi perangkat...</div>
 
     <form id="absenForm">
       <label for="nama">Pilih Nama Karyawan</label>
@@ -112,6 +113,7 @@
         <div><span>Divisi</span><strong id="mDivisi">-</strong></div>
         <div><span>Jenis</span><strong id="mJenis">-</strong></div>
         <div><span>Waktu (WIB)</span><strong id="mWaktu">-</strong></div>
+        <div><span>Perangkat</span><strong id="mDevice">-</strong></div>
         <div id="mDurasiRow" style="display:none;"><span>Jam Kerja</span><strong id="mDurasi">-</strong></div>
       </div>
       <button type="button" class="btn-close" onclick="tutupModal()">Tutup / Selesai</button>
@@ -126,16 +128,47 @@
 
     let userLat = null, userLng = null;
 
+    // Deteksi & simpan Device ID unik untuk mencegah Titip Absen
+    function getOrCreateDeviceId() {
+      let id = localStorage.getItem("bpr_xen_device_id");
+      if (!id) {
+        id = "DEV-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+        localStorage.setItem("bpr_xen_device_id", id);
+      }
+      return id;
+    }
+
+    function getDeviceLabel() {
+      const ua = navigator.userAgent || "";
+      let os = "Device";
+      if (/Android/i.test(ua)) os = "Android";
+      else if (/iPhone/i.test(ua)) os = "iPhone";
+      else if (/iPad/i.test(ua)) os = "iPad";
+      else if (/Windows/i.test(ua)) os = "Windows PC";
+      else if (/Mac OS X/i.test(ua)) os = "Mac";
+      else if (/Linux/i.test(ua)) os = "Linux";
+
+      let browser = "Browser";
+      if (/Edg/i.test(ua)) browser = "Edge";
+      else if (/Chrome/i.test(ua)) browser = "Chrome";
+      else if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) browser = "Safari";
+      else if (/Firefox/i.test(ua)) browser = "Firefox";
+
+      return `${os} • ${browser} (ID: ${getOrCreateDeviceId()})`;
+    }
+
+    const DEVICE_NAME = getDeviceLabel();
+    const DEVICE_ID = getOrCreateDeviceId();
+    document.getElementById("deviceInfo").textContent = `Perangkat: ${DEVICE_NAME}`;
+
     const namaSelect = document.getElementById("nama");
     const divisiInput = document.getElementById("divisi");
 
-    // Pastikan timestamp dari Supabase tidak ditambah +7 dua kali
     function parseDbDate(val) {
       if (!val) return new Date();
       if (val instanceof Date) return val;
       const s = String(val).replace(" ", "T");
       if (s.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(s)) return new Date(s);
-      // Tanpa penanda TZ: anggap sudah lokal WIB (jangan ditambah +7)
       return new Date(s + "+07:00");
     }
 
@@ -148,7 +181,7 @@
     }
 
     function getTanggalWIB(dateObj) {
-      return parseDbDate(dateObj).toLocaleDateString("en-CA", { timeZone: TZ }); // YYYY-MM-DD
+      return parseDbDate(dateObj).toLocaleDateString("en-CA", { timeZone: TZ });
     }
 
     function getJamWIB(dateObj) {
@@ -209,15 +242,21 @@
         msg.className = "status error"; return;
       }
 
+      // Proteksi anti titip absen per perangkat dalam 1 hari
+      const tglHariIni = getTanggalWIB(now);
+      const lastDeviceUser = JSON.parse(localStorage.getItem("bpr_xen_last_absen") || "null");
+      if (lastDeviceUser && lastDeviceUser.tgl === tglHariIni && lastDeviceUser.nama !== namaVal) {
+        msg.textContent = `Ditolak: Perangkat ini (${DEVICE_ID}) sudah digunakan hari ini oleh ${lastDeviceUser.nama}. Tidak diperbolehkan titip absen.`;
+        msg.className = "status error";
+        return;
+      }
+
       btn.disabled = true; btn.textContent = "Mengirim data...";
 
       let alertText = "", alertType = "", durasiText = "";
       let isOverwrite = false;
 
       try {
-        const tglHariIni = getTanggalWIB(now);
-
-        // Ambil riwayat absen terbaru karyawan ini (untuk cek timpa & hitung durasi)
         const { data: recentRows } = await db
           .from("absen")
           .select("id, jenis, created_at")
@@ -229,15 +268,14 @@
           r => r.jenis === jenisVal && getTanggalWIB(r.created_at) === tglHariIni
         );
 
-        // Jika Absen Pulang, hitung selisih dari Absen Masuk hari ini
         if (jenisVal === "Absen Pulang") {
           const masukHariIni = (recentRows || []).find(
             r => r.jenis === "Absen Masuk" && getTanggalWIB(r.created_at) === tglHariIni
           );
           if (masukHariIni) {
             const totalMenitDiKantor = Math.max(0, (now - parseDbDate(masukHariIni.created_at)) / 60000);
-            const menitKerja = Math.max(0, totalMenitDiKantor - 60); // potong 1 jam istirahat, tidak boleh minus
-            const targetMenitKerja = 8 * 60; // 8 jam kerja (9 jam di kantor)
+            const menitKerja = Math.max(0, totalMenitDiKantor - 60);
+            const targetMenitKerja = 8 * 60;
             durasiText = formatDurasi(menitKerja) + " (dipotong 1 jam istirahat)";
 
             if (menitKerja < targetMenitKerja) {
@@ -256,15 +294,17 @@
           }
         }
 
+        // Sertakan Device Name di kolom keterangan agar langsung tercatat di rekap HRD
+        ketVal = (ketVal ? ketVal + " | " : "") + `Device: ${DEVICE_NAME}`;
+
         const mapsUrl = (userLat && userLng) ? `https://www.google.com/maps?q=${userLat},${userLng}` : "-";
         const payload = {
           nama: namaVal, divisi: divisiVal, jenis: jenisVal,
-          keterangan: ketVal || "-", lokasi: mapsUrl, foto_url: "-",
+          keterangan: ketVal, lokasi: mapsUrl, foto_url: "-",
           created_at: now.toISOString()
         };
 
         if (existingSameJenisToday) {
-          // Timpa data absen lama di hari yang sama
           const { error: updErr } = await db.from("absen").update(payload).eq("id", existingSameJenisToday.id);
           if (updErr) throw updErr;
           isOverwrite = true;
@@ -273,14 +313,15 @@
           if (insErr) throw insErr;
         }
 
+        // Kunci perangkat untuk nama karyawan ini selama hari ini
+        localStorage.setItem("bpr_xen_last_absen", JSON.stringify({ tgl: tglHariIni, nama: namaVal }));
+
         const waktuSekarang = formatWIB(now);
         const mIcon = document.getElementById("mIcon");
         const mAlert = document.getElementById("mAlert");
         const mDurasiRow = document.getElementById("mDurasiRow");
 
-        document.getElementById("modalTitle").textContent = isOverwrite
-          ? `${jenisVal} Diperbarui!`
-          : `${jenisVal} Berhasil!`;
+        document.getElementById("modalTitle").textContent = isOverwrite ? `${jenisVal} Diperbarui!` : `${jenisVal} Berhasil!`;
         document.getElementById("modalDesc").textContent = isOverwrite
           ? `Data ${jenisVal.toLowerCase()} Anda sebelumnya hari ini telah diperbarui dengan waktu terbaru (${waktuSekarang}).`
           : `Anda sudah ${jenisVal.toLowerCase()} pada ${waktuSekarang}. Data sudah masuk ke sistem.`;
@@ -289,6 +330,7 @@
         document.getElementById("mDivisi").textContent = divisiVal;
         document.getElementById("mJenis").textContent = jenisVal;
         document.getElementById("mWaktu").textContent = waktuSekarang;
+        document.getElementById("mDevice").textContent = DEVICE_NAME;
 
         if (durasiText) { mDurasiRow.style.display = "flex"; document.getElementById("mDurasi").textContent = durasiText; }
         else { mDurasiRow.style.display = "none"; }
