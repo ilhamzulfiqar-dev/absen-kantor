@@ -839,6 +839,29 @@
     }
 
     cekAkses();
+    // --- AUTO LOGOUT SETELAH 5 MENIT TIDAK ADA AKTIVITAS ---
+    const IDLE_LIMIT_MS = 5 * 60 * 1000; // 5 menit
+    let idleTimer = null;
+
+    function resetIdleTimer() {
+      // Hanya berjalan jika sudah login (dashboard sedang tampil)
+      const dash = document.getElementById("dashboardView");
+      if (!dash || dash.classList.contains("hidden")) return;
+
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(async () => {
+        alert("Sesi Anda telah berakhir karena tidak ada aktivitas selama 5 menit.");
+        await logout();
+      }, IDLE_LIMIT_MS);
+    }
+
+    // Reset timer setiap kali ada interaksi di halaman
+    ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "click"].forEach(evt => {
+      document.addEventListener(evt, resetIdleTimer, { passive: true });
+    });
+
+    // Mulai timer pertama kali saat dashboard terbuka
+    resetIdleTimer();
   </script>
 </body>
 </html>
