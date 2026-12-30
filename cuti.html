@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pengajuan Cuti & Izin - Absen Karyawan BPR Xen</title>
+  <title>Pengajuan Cuti, WFH & Izin - Absen Karyawan BPR Xen</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -14,7 +14,7 @@
     h1 { margin: 0 0 4px; font-size: 20px; }
     .subtitle { margin: 0; font-size: 13px; color: #64748b; }
     .back-link { display: inline-block; font-size: 13px; font-weight: 600; color: #2563eb; text-decoration: none; margin: 10px 0 14px; }
-    .quota-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-bottom: 14px; display: none; }
+    .quota-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-bottom: 14px; display: none; line-height: 1.5; }
     .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
     .tab-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; background: #e2e8f0; color: #334155; }
     .tab-btn.active { background: #2563eb; color: #fff; }
@@ -31,7 +31,6 @@
     .b-wait { background: #fef3c7; color: #92400e; } .b-ok { background: #dcfce7; color: #166534; } .b-no { background: #fee2e2; color: #991b1b; }
     .empty { text-align: center; padding: 24px; color: #64748b; font-size: 13px; }
 
-    /* POPUP KONFIRMASI */
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
       display: none; align-items: center; justify-content: center;
@@ -44,10 +43,7 @@
       box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
       animation: popIn 0.22s ease-out;
     }
-    @keyframes popIn {
-      from { transform: scale(0.92); opacity: 0; }
-      to { transform: scale(1); opacity: 1; }
-    }
+    @keyframes popIn { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     .check-circle {
       width: 58px; height: 58px; border-radius: 50%;
       background: #dcfce7; color: #16a34a;
@@ -72,7 +68,7 @@
     <div class="brand">
       <img src="logo.jpg" alt="Logo BPR XEN">
       <h1>Absen Karyawan BPR Xen</h1>
-      <p class="subtitle">Pengajuan Cuti, Sakit & Izin (Sesuai PP BPR Xen 2026–2028)</p>
+      <p class="subtitle">Pengajuan Cuti, WFH, Sakit & Izin (Sesuai PP BPR Xen 2026–2028)</p>
     </div>
 
     <a href="index.html" class="back-link">← Kembali ke Halaman Absen</a>
@@ -90,9 +86,10 @@
         <select id="nama" required><option value="">-- Memuat... --</option></select>
         <label>Divisi (Otomatis)</label>
         <input type="text" id="divisi" readonly style="background:#f8fafc;">
-        <label>Jenis Cuti / Sakit / Izin</label>
+        <label>Jenis Cuti / WFH / Sakit / Izin</label>
         <select id="jenis">
           <option value="Cuti Tahunan">Cuti Tahunan (Kuota 12 hari/tahun - hangus 31 Des)</option>
+          <option value="WFH">WFH / Work From Home (Kuota 5 hari/tahun)</option>
           <option value="Sakit">Sakit (Wajib Surat Keterangan Dokter)</option>
           <option value="Sakit (Haid)">Istirahat Haid (Hari ke-1/2, wajib surat dokter)</option>
           <option value="Cuti Melahirkan">Cuti Melahirkan (1,5 bln sebelum + 1,5 bln sesudah)</option>
@@ -128,12 +125,11 @@
     </div>
   </div>
 
-  <!-- MODAL POPUP KONFIRMASI PENGAJUAN -->
   <div class="modal-overlay" id="successModal">
     <div class="modal-box">
       <div class="check-circle">✓</div>
       <h2>Pengajuan Terkirim!</h2>
-      <p class="modal-desc">Pengajuan cuti/izin Anda sudah masuk ke sistem dan menunggu persetujuan HRD.</p>
+      <p class="modal-desc">Pengajuan cuti/WFH/izin Anda sudah masuk ke sistem dan menunggu persetujuan HRD.</p>
       <div class="modal-detail">
         <div><span>Kode</span><strong id="mKode">-</strong></div>
         <div><span>Nama</span><strong id="mNama">-</strong></div>
@@ -150,6 +146,10 @@
     const SUPABASE_ANON_KEY = "sb_publishable_oXkykblGwMVQ1c6Rv2UUug_6b_PlnAF";
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const KUOTA_TAHUNAN = 12;
+    const KUOTA_WFH = 5;
+
+    let sisaCutiSaatIni = KUOTA_TAHUNAN;
+    let sisaWfhSaatIni = KUOTA_WFH;
 
     const namaSelect = document.getElementById("nama");
     const filterNama = document.getElementById("filterNama");
@@ -170,13 +170,22 @@
       const thn = new Date().getFullYear();
       const { data } = await db.from("pengajuan")
         .select("mulai, selesai, jenis, status")
-        .eq("nama", nama).eq("jenis", "Cuti Tahunan").eq("status", "Disetujui");
+        .eq("nama", nama).eq("status", "Disetujui");
 
-      let terpakai = 0;
-      (data || []).forEach(p => { if (new Date(p.mulai).getFullYear() === thn) terpakai += hitungHari(p.mulai, p.selesai); });
-      const sisa = Math.max(0, KUOTA_TAHUNAN - terpakai);
+      let terpakaiCuti = 0, terpakaiWfh = 0;
+      (data || []).forEach(p => {
+        if (new Date(p.mulai).getFullYear() === thn) {
+          const d = hitungHari(p.mulai, p.selesai);
+          if (p.jenis === "Cuti Tahunan") terpakaiCuti += d;
+          else if (p.jenis === "WFH") terpakaiWfh += d;
+        }
+      });
+      sisaCutiSaatIni = Math.max(0, KUOTA_TAHUNAN - terpakaiCuti);
+      sisaWfhSaatIni = Math.max(0, KUOTA_WFH - terpakaiWfh);
       quotaBox.style.display = "block";
-      quotaBox.textContent = `Sisa Cuti Tahunan (${thn}) untuk ${nama}: ${sisa} hari (Terpakai ${terpakai} dari ${KUOTA_TAHUNAN} hari)`;
+      quotaBox.innerHTML =
+        `Sisa Cuti Tahunan (${thn}): <strong>${sisaCutiSaatIni} hari</strong> (Terpakai ${terpakaiCuti} dari ${KUOTA_TAHUNAN} hr)<br>` +
+        `Sisa Kuota WFH (${thn}): <strong>${sisaWfhSaatIni} hari</strong> (Terpakai ${terpakaiWfh} dari ${KUOTA_WFH} hr)`;
     }
 
     function switchTab(t) {
@@ -204,7 +213,7 @@
     document.getElementById("cutiForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = document.getElementById("submitBtn"), msg = document.getElementById("statusMsg");
-      btn.disabled = true; btn.textContent = "Mengirim..."; msg.style.display = "none";
+      msg.style.display = "none";
 
       const namaVal = namaSelect.value;
       const divisiVal = document.getElementById("divisi").value;
@@ -213,6 +222,18 @@
       const selesaiVal = document.getElementById("selesai").value;
       const alasanVal = document.getElementById("alasan").value.trim();
       const durasi = hitungHari(mulaiVal, selesaiVal);
+
+      // Validasi sisa kuota WFH & Cuti Tahunan
+      if (jenisVal === "WFH" && durasi > sisaWfhSaatIni) {
+        msg.textContent = `Gagal: Pengajuan WFH (${durasi} hari) melebihi sisa kuota WFH Anda tahun ini (${sisaWfhSaatIni} hari).`;
+        msg.className = "status error"; return;
+      }
+      if (jenisVal === "Cuti Tahunan" && durasi > sisaCutiSaatIni) {
+        msg.textContent = `Gagal: Pengajuan Cuti Tahunan (${durasi} hari) melebihi sisa kuota Anda (${sisaCutiSaatIni} hari).`;
+        msg.className = "status error"; return;
+      }
+
+      btn.disabled = true; btn.textContent = "Mengirim...";
 
       try {
         let lampiranUrl = "-";
